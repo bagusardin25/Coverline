@@ -14,8 +14,8 @@ const PLANNED = [
 export default function Proof() {
   return (
     <div className="mx-auto max-w-[1040px] px-5 pb-24 pt-[8vh] sm:px-8">
-      <h1 className="page-heading text-[clamp(2.8rem,7vw,6rem)]">No measured runs yet</h1>
-      <p className="mt-4 max-w-[60ch] text-lg text-ink-soft">Everything on this site is a simulated preview until the Clothsy AI connection is live. Results from real try-ons will replace this page, with the number of runs next to every figure.</p>
+      <h1 className="page-heading text-[clamp(2.8rem,7vw,6rem)]">Too few real runs yet</h1>
+      <p className="mt-4 max-w-[60ch] text-lg text-ink-soft">The demo party uses simulated previews. Parties started with a try-on code get real ones from Clothsy AI, but there haven&apos;t been enough yet for figures we&apos;d stand behind. Those will go here, with the number of runs next to each one.</p>
       <h2 className="mt-14 text-[clamp(1.8rem,3.6vw,2.6rem)]">What we&apos;ll measure</h2>
       <dl className="mt-5 border-t border-ink">
         {PLANNED.map((r) => (
