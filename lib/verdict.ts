@@ -18,11 +18,14 @@ export function limbVerdict(coveredTo: number | null, line: number): Verdict {
   return "short";
 }
 
+/** Above a headscarf's lower edge the neck is covered already, so the dress only has to reach that far. */
+export const neckLine = (line: CoverageLine, scarfFrom: number | null | undefined) => Math.min(line.neck, scarfFrom ?? 1);
+
 export function judge(m: Measurement, line: CoverageLine): Verdicts {
   return {
     arm: limbVerdict(m.arm, line.arm),
     leg: limbVerdict(m.leg, line.leg),
-    neck: limbVerdict(m.neck, line.neck),
+    neck: limbVerdict(m.neck, neckLine(line, m.scarfFrom)),
     hair: !line.hair
       ? "covered"
       : m.hairVisible === null

@@ -85,6 +85,6 @@ export async function readPicture(picture: Blob): Promise<{ measurement: Measure
   try {
     // Two crops, not one: on a real try-on, a small gap of skin under a headscarf was lost at full-body size.
     const { reading: r, map } = await measureImage(image, "half");
-    return { map, measurement: { arm: r?.arm ?? null, leg: r?.leg ?? null, neck: r?.neck ?? null, hairVisible: r?.hairVisible ?? null } };
+    return { map, measurement: { arm: r?.arm ?? null, leg: r?.leg ?? null, neck: r?.neck ?? null, scarfFrom: r?.scarfFrom ?? null, hairVisible: r?.hairVisible ?? null } };
   } finally { image.close(); }
 }
