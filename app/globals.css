@@ -76,6 +76,7 @@
   /* A line on a photo is drawn around the person. Skin past it fades in after. */
   .cord { stroke-dasharray: 1; animation: cord 1100ms var(--ease-draw) var(--delay, 0ms) both; }
   .bare { animation: bare 700ms ease-out 700ms both; }
+  .takeoff { animation: takeoff 600ms ease-out both; pointer-events: none; }
 
   .scan { position: absolute; inset-inline: 8%; height: 2px; background: var(--color-chalk); animation: scan 1.3s ease-in-out infinite alternate; }
 }
@@ -117,6 +118,7 @@
 @keyframes redraw { 0% { background-size: 100% 1px; background-position: 100% calc(50% + 0.78em); } 45% { background-size: 0 1px; background-position: 100% calc(50% + 0.78em); } 46% { background-size: 0 1px; background-position: 0 calc(50% + 0.78em); } 100% { background-size: 100% 1px; background-position: 0 calc(50% + 0.78em); } }
 @keyframes cord { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes bare { from { opacity: 0; } }
+@keyframes takeoff { to { opacity: 0; visibility: hidden; } }
 @keyframes scan { from { top: 12%; } to { top: 94%; } }
 
 /* Between pages: the old one sinks back, the new one is drawn up over it. */
