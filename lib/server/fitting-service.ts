@@ -307,7 +307,8 @@ export class FittingService {
         // Seen unfinished a moment ago, so the time is right to within a few seconds. A picture made earlier for someone else is ready at the first look.
         const ms = r.polledAt > r.startedAt! && this.now() - r.polledAt <= WATCHED ? this.now() - r.startedAt! : null;
         await store.putImage(r.id, await this.download(t.resultUrl));
-        await store.addNote({ id: `r-${sha(r.clothsyId!)}`, kind: "render", at: this.now(), data: { ok: true, ms } });
+        // Done at the first look, seconds after we asked: Clothsy made it earlier, so it has been counted already.
+        if (r.polledAt > r.startedAt! || this.now() - r.startedAt! > WATCHED) await store.addNote({ id: `r-${sha(r.clothsyId!)}`, kind: "render", at: this.now(), data: { ok: true, ms } });
         return this.finish({ ...r, resultUrl: t.resultUrl, ms }, "success", null);
       }
     } catch (e) {

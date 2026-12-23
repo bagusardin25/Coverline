@@ -420,6 +420,17 @@ describe("what we measure", () => {
     expect(await svc.proof()).toMatchObject({ done: FIRST_RUNS.length + 2, timed: FIRST_RUNS.length + 1, failed: FIRST_FAILED });
   });
 
+  it("doesn't count a picture that was made before we kept notes", async () => {
+    const { fake, store, svc, join, settle } = setup();
+    const { token } = await party(svc), a = await join(token, 1), b = await join(token, 1);
+    await settle(await svc.startRender(a.id, a.secret, { garmentId: "sena-midi" }), a.secret);
+    store.notes = async () => [];
+    const seen: string[] = []; store.addNote = async (n) => { seen.push(n.id); };
+    expect((await settle(await svc.startRender(b.id, b.secret, { garmentId: "sena-midi" }), b.secret)).status).toBe("success");
+    expect(fake.jobs).toHaveLength(1);
+    expect(seen).toEqual([]);
+  });
+
   it("waits through a busy queue instead of giving up on a paid try-on", async () => {
     const { fake, svc, join } = setup();
     fake.renderMs = 17 * 60_000;
