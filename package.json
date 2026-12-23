@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:db": "node scripts/test-db.mjs",
+    "vercel:env": "node --env-file=.env scripts/vercel-env.mjs",
     "db:setup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env scripts/db-setup.mts",
     "stage0": "node --env-file-if-exists=.env scripts/stage0.mts",
     "verify": "npm run typecheck && npm test && npm run build",
