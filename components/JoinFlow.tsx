@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiFor, isLive } from "@/lib/api";
 import { asset, isSlow } from "@/lib/device";
 import { ApiError } from "@/lib/errors";
-import { runFitting, type FittingEvent } from "@/lib/fitting";
+import { runFitting, sleep, type FittingEvent } from "@/lib/fitting";
 import { setMyId, myId } from "@/lib/mine";
 import { money } from "@/lib/parts";
 import { PhotoProblem, preparePhoto } from "@/lib/photo";
@@ -60,9 +60,17 @@ export function JoinFlow({ token }: { token: string }) {
   const [before, setBefore] = useState<{ url: string; name: string } | null>(null);
   const opened = useRef<string[]>([]);
   /** The photo you're about to use, with your lines on it. Found before anything is sent, so an unusable photo costs no credit. */
-  const [outline, setOutline] = useState<{ url: string; map: BodyMap | null; state: "looking" | "ready" | "failed" } | null>(null);
+  const [outline, setOutline] = useState<{ url: string; map: BodyMap | null; state: "looking" | "ready" | "failed"; generated?: boolean } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const abort = useRef<AbortController | null>(null);
+  /** The first try-on, made while they set their lines. It needs their photo, not their answers. */
+  const early = useRef<{ key: string; joined: Promise<Member>; stop: AbortController } | null>(null);
+  const [ahead, setAhead] = useState<"no" | "working" | "ready">("no");
+  /** Which photo this person joined with, and which one we've sent since the page opened. */
+  const joinedWith = useRef(""), sent = useRef("");
+  /** Who we are in this party right now. Joining takes a moment, and someone can pick another photo before it's done. */
+  const me = useRef<Member | null>(null), joiningQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const readings = useRef(new Map<string, Promise<Measurement>>());
 
   useEffect(() => {
     let current = true;
@@ -70,7 +78,7 @@ export function JoinFlow({ token }: { token: string }) {
     // Whoever has been here before gets their own answers and result back.
     const mine = id ? from.getMember(id).catch((e: unknown) => { if (e instanceof ApiError && e.code === "NOT_FOUND") setMyId(token, null); return null; }) : null;
     Promise.all([from.getParty(token), mine]).then(([p, m]) => { if (!current) return; if (m) { restore(m); if (!m.ownPhoto && isLive(token)) setBefore({ url: asset(MODELS[m.model].photo!), name: "Before" }); void fetchPictures(m.steps); } setParty(p); }, (e: Error) => { if (current) setMissing(e.message); });
-    return () => { current = false; abort.current?.abort(); urls.forEach((u) => URL.revokeObjectURL(u)); };
+    return () => { current = false; abort.current?.abort(); early.current?.stop.abort(); urls.forEach((u) => URL.revokeObjectURL(u)); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
   useEffect(() => {
@@ -78,6 +86,12 @@ export function JoinFlow({ token }: { token: string }) {
     let current = true;
     setOutline(null);
     void (async () => {
+      if (own && !photo) {
+        // After a reload we no longer have their photo. Their first try-on shows the same body, and otherwise a drawing does.
+        const seen = steps[0] && pictures[steps[0].render.id];
+        setOutline(seen?.map ? { ...seen, state: "ready", generated: true } : { url: "", map: null, state: "failed" });
+        return begin();
+      }
       const file = await photoToSend();
       if (!file || !current) return;
       const url = URL.createObjectURL(file);
@@ -85,7 +99,7 @@ export function JoinFlow({ token }: { token: string }) {
       setOutline({ url, map: null, state: "looking" });
       const { map } = await (await import("@/lib/measure")).readPicture(file);
       if (!current) return;
-      if (map && (map.limbs.armL || map.limbs.armR) && (map.limbs.legL || map.limbs.legR)) return setOutline({ url, map, state: "ready" });
+      if (map && (map.limbs.armL || map.limbs.armR) && (map.limbs.legL || map.limbs.legR)) { setOutline({ url, map, state: "ready" }); return begin(); }
       setPhotoError("We couldn't see one person from head to feet in this photo. Stand a little further back and try another one.");
       go(1);
     })().catch(() => { if (current) setOutline({ url: "", map: null, state: "failed" }); });
@@ -103,7 +117,8 @@ export function JoinFlow({ token }: { token: string }) {
 
   /** Puts someone's saved answers on the screen, and their result if they finished. */
   function restore(m: Member) {
-    setMember(m); setName(m.name); setSize(m.size); setLine(m.line); setTouched(true); setModel(m.ownPhoto ? null : m.model); setConsent(m.ownPhoto); setSharing(m.sharePreview); setCounted(m.shareFit);
+    joinedWith.current = m.ownPhoto ? "own" : `model:${m.model}`;
+    me.current = m; setPhoto(null); setMember(m); setName(m.name); setSize(m.size); setLine(m.line); setTouched(true); setModel(m.ownPhoto ? null : m.model); setConsent(m.ownPhoto); setSharing(m.sharePreview); setCounted(m.shareFit);
     if (!isDone(m.steps)) return;
     setSteps(m.steps); setFinished(true); setFailure(null); setEvent(null); setViewed(null); setStep(3);
   }
@@ -133,6 +148,7 @@ export function JoinFlow({ token }: { token: string }) {
   // Your own photo gets a drawn figure too, for setting the line. It wears a headscarf when you keep your hair covered.
   const figure: ModelId = photo ? (line.hair ? "aisyah" : "maya") : model ?? member?.model ?? "maya";
   const own = !!photo || (!model && !!member?.ownPhoto), done = !!member && isDone(member.steps);
+  const photoKey = photo ? photo.url : model ? `model:${model}` : member?.ownPhoto ? "own" : "";
   const scarf = !photo && MODELS[figure].headscarf !== null;
   const models = Object.values(MODELS).filter((m) => !live || m.photo);
   const setPart = (p: LimbPart, v: number) => { setTouched(true); setLine((l) => ({ ...l, [p]: v })); };
@@ -164,7 +180,17 @@ export function JoinFlow({ token }: { token: string }) {
     return new File([await res.blob()], "model.jpg", { type: "image/jpeg" });
   }
 
-  async function read(r: Render): Promise<Measurement> {
+  /** Each picture is fetched and measured once, however early that happens. */
+  function read(r: Render): Promise<Measurement> {
+    const known = readings.current.get(r.id);
+    if (known) return known;
+    const reading = readNow(r);
+    readings.current.set(r.id, reading);
+    reading.catch(() => readings.current.delete(r.id));
+    return reading;
+  }
+
+  async function readNow(r: Render): Promise<Measurement> {
     const picture = await api.getImage(r);
     if (!picture) return simulateMeasurement(garment(r.garmentId), r.layerId ? garment(r.layerId) : null, figure);
     const url = URL.createObjectURL(picture);
@@ -178,26 +204,64 @@ export function JoinFlow({ token }: { token: string }) {
     catch (e) { console.error(e); throw new ApiError("FAILED", "Your try-on is ready, but the check didn't load. Try again, it won't cost another try-on."); }
   }
 
-  async function start(existing: Member | null) {
-    // Your own photo isn't kept anywhere, so a new fitting needs it again.
-    if (live && own && !photo && !existing) { setPhotoError("Please add your photo again. We don't keep a copy."); return go(1); }
+  /** One at a time, so someone who changes their mind quickly is still in the party only once. */
+  function enroll(): Promise<Member> {
+    const mine = joiningQueue.current.then(enrollNow, enrollNow);
+    joiningQueue.current = mine;
+    return mine;
+  }
+
+  /** Finds this person in the party, or adds them, and makes sure their photo has been sent. */
+  async function enrollNow(): Promise<Member> {
+    let m = me.current;
+    if (!m || joinedWith.current !== photoKey) {
+      // Another photo replaces the earlier you instead of adding you twice. Someone new starts private, so the boxes have to say so too.
+      if (m) { await api.deleteMember(m.id).catch(() => {}); me.current = null; setMember(null); setMyId(token, null); }
+      setSharing(false); setCounted(false);
+      m = await api.addMember(token, { name: name.trim(), size: size as Size, line, sharePreview: false, ownPhoto: own, consent: own && consent, model: figure });
+      me.current = m; setMember(m); setMyId(token, m.id); joinedWith.current = photoKey;
+    }
+    // Without the photo itself we rely on the id the server keeps for a day. It says so when that has run out.
+    if (sent.current !== photoKey && !(live && own && !photo)) {
+      const file = await photoToSend();
+      if (file) { const url = URL.createObjectURL(file); opened.current.push(url); setBefore({ url, name: photo ? "Your photo" : "Before" }); }
+      await api.uploadPhoto(m.id, file);
+      sent.current = photoKey;
+    }
+    return m;
+  }
+
+  /** Starts the first try-on while they set their lines, so there's less waiting afterwards. Never replaces a finished result. */
+  function begin() {
+    if (!live || done || early.current?.key === photoKey) return;
+    early.current?.stop.abort();
+    const mine = (early.current = { key: photoKey, joined: enroll(), stop: new AbortController() });
+    setAhead("working");
+    void (async () => {
+      const m = await mine.joined;
+      let render = await api.startRender(m.id, { garmentId: dress.id });
+      while (render.status === "queued" || render.status === "rendering") { await sleep(2500, mine.stop.signal); render = await api.getRender(render.id); }
+      if (render.status !== "success") throw new Error(render.message ?? "The try-on did not finish.");
+      await read(render);
+      setAhead("ready");
+    })().catch((e: unknown) => {
+      if (!mine.stop.signal.aborted) console.warn("The early try-on stopped:", e);
+      // Whatever went wrong comes up again, with its explanation, when they ask for the result.
+      if (early.current === mine) { early.current = null; setAhead("no"); }
+    });
+  }
+
+  async function start() {
     setFailure(null); setSteps([]); setEvent(null); setFinished(false); setViewed(null); setPicturesFailed(false);
     go(3);
     abort.current?.abort();
     const controller = (abort.current = new AbortController());
     try {
-      // Coming back with another photo or line replaces your earlier answers instead of adding you twice.
-      if (!existing && member) { await api.deleteMember(member.id).catch(() => {}); setMember(null); setMyId(token, null); }
-      // Someone new starts private, so the boxes have to say so too.
-      if (!existing) { setSharing(false); setCounted(false); }
-      const m = existing ?? (await api.addMember(token, { name: name.trim(), size: size as Size, line, sharePreview: false, ownPhoto: own, consent: own && consent, model: figure }));
-      setMember(m); setMyId(token, m.id);
-      // Finishing a fitting after a reload: the server still has the photo's id for a day.
-      if (!live || !own || photo) {
-        const file = await photoToSend();
-        if (file) { const url = URL.createObjectURL(file); opened.current.push(url); setBefore({ url, name: photo ? "Your photo" : "Before" }); }
-        await api.uploadPhoto(m.id, file);
-      }
+      const joining = early.current?.key === photoKey ? early.current.joined : enroll();
+      early.current?.stop.abort();
+      const joined = await joining, m: Member = { ...joined, name: name.trim(), line, steps: [] };
+      if (joined.steps.length || JSON.stringify(joined.line) !== JSON.stringify(line)) await api.update(m.id, { line });
+      setMember((now) => ({ ...m, sharePreview: now?.sharePreview ?? false, shareFit: now?.shareFit ?? false }));
       const all = await runFitting({
         api, member: m, garmentId: dress.id, pollMs: live ? 1500 : 400, signal: controller.signal, measure: read,
         onEvent: (e) => { setEvent(e); if (e.phase === "step") setSteps((now) => [...now, e.result]); },
@@ -206,6 +270,7 @@ export function JoinFlow({ token }: { token: string }) {
       setFinished(true);
     } catch (e) {
       if (controller.signal.aborted) return;
+      early.current = null; setAhead("no");
       setFailure({ message: e instanceof Error ? e.message : "Something went wrong.", code: e instanceof ApiError ? e.code : "FAILED" });
     }
   }
@@ -220,7 +285,7 @@ export function JoinFlow({ token }: { token: string }) {
 
   async function remove() {
     if (!member) return;
-    abort.current?.abort();
+    abort.current?.abort(); early.current?.stop.abort();
     await api.deleteMember(member.id);
     setMyId(token, null); setDeleted(true);
   }
@@ -237,10 +302,10 @@ export function JoinFlow({ token }: { token: string }) {
         ))}
       </ol>
 
-      {member && step < 3 ? (
+      {member && step < 3 && (done || early.current?.key !== photoKey) ? (
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 border border-control bg-white p-4">
           <p className="mr-auto">You&apos;re already in this party as <span className="font-semibold">{member.name}</span>. {done ? "Going on replaces your result." : "Your fitting wasn't finished."}</p>
-          {done ? <button type="button" className="btn btn-secondary" onClick={() => { restore(member); go(3); }}>Keep my result</button> : <button type="button" className="btn btn-secondary" onClick={() => { restore(member); void start(member); }}>Finish my fitting</button>}
+          {done ? <button type="button" className="btn btn-secondary" onClick={() => { restore(member); go(3); }}>Keep my result</button> : step < 2 ? <button type="button" className="btn btn-secondary" onClick={() => { restore(member); go(2); }}>Finish my fitting</button> : null}
           <DeleteMine onDelete={remove} />
         </div>
       ) : null}
@@ -326,8 +391,8 @@ export function JoinFlow({ token }: { token: string }) {
           </div>
           {live && outline?.state !== "failed" ? (
             <div className="md:order-1 md:row-span-2">
-              {!outline ? <div className="mx-auto aspect-[2/3] w-full max-w-[min(100%,48vh)] bg-stage" /> : <TryOnPhoto className="mx-auto w-full max-w-[min(100%,48vh)]" src={outline.url} alt={photo ? "Your photo with your lines on it" : "The model's photo with your lines on it"} map={outline.map} line={line} onLineChange={setPart} busy={outline.state === "looking"} />}
-              <p role="status" className="mt-3 min-h-6 text-center text-[0.95rem] text-ink-soft">{outline?.state === "ready" ? "" : "Finding your outline. This stays on your phone."}</p>
+              {!outline ? <div className="mx-auto aspect-[2/3] w-full max-w-[min(100%,48vh)] bg-stage" /> : <TryOnPhoto className="mx-auto w-full max-w-[min(100%,48vh)]" src={outline.url} alt={photo ? "Your photo with your lines on it" : "The model's photo with your lines on it"} generated={outline.generated} map={outline.map} line={line} onLineChange={setPart} busy={outline.state === "looking"} />}
+              <p role="status" className="mt-3 min-h-6 text-center text-[0.95rem] text-ink-soft">{outline?.state !== "ready" ? "Finding your outline on your phone." : ahead === "working" ? `Clothsy AI is already putting ${dress.name} on you. Take your time.` : ahead === "ready" ? "Your try-on is ready. Set your lines, then have a look." : ""}</p>
             </div>
           ) : (
           <Stage3D explain className="bg-stage pt-8 md:order-1 md:row-span-2">
@@ -344,7 +409,7 @@ export function JoinFlow({ token }: { token: string }) {
               </label>
             ) : null}
             <div className="mt-7 flex flex-wrap gap-3">
-              <button type="button" className="btn btn-primary" onClick={() => void start(null)}>See {dress.name} on me</button>
+              <button type="button" className="btn btn-primary" onClick={() => void start()}>See {dress.name} on me</button>
               <button type="button" className="btn btn-secondary" onClick={() => go(1)}>Back</button>
             </div>
           </div>
@@ -357,9 +422,9 @@ export function JoinFlow({ token }: { token: string }) {
           viewed={viewed} setViewed={setViewed} sharing={sharing} counted={counted} token={token} startDress={dress.id}
           live={live} pictures={pictures} picturesFailed={picturesFailed} before={before}
           onShare={(v) => void share({ sharePreview: v })} onCount={(v) => void share({ shareFit: v })}
-          onRetry={() => (["PERSON_PHOTO_REJECTED", "PHOTO_EXPIRED"].includes(failure?.code ?? "") ? go(1) : void start(member))}
+          onRetry={() => (["PERSON_PHOTO_REJECTED", "PHOTO_EXPIRED"].includes(failure?.code ?? "") ? go(1) : void start())}
           onDelete={member ? remove : null} onChangePhoto={() => go(1)}
-          onChangeLine={() => { if (live && own && !photo) { setPhotoError("Please add your photo again. We don't keep a copy."); go(1); } else go(2); }}
+          onChangeLine={() => go(2)} onRate={(id, right) => api.rate(id, right)}
         />
       ) : null}
     </div>
