@@ -15,6 +15,8 @@ export interface NewMember {
 
 /** What the group may see. Leaving one out keeps it as it was. */
 export interface Sharing { sharePreview?: boolean; shareFit?: boolean }
+/** Things about yourself you can change later. A new line clears your old answers, because they no longer hold. */
+export type Change = Sharing & { line?: CoverageLine };
 
 /** Matches PRD §8 one to one. */
 export interface CoverlineApi {
@@ -30,7 +32,9 @@ export interface CoverlineApi {
   /** The finished picture, for its owner. null when the preview is only drawn. */
   getImage(render: Render): Promise<Blob | null>;
   saveCheck(renderId: string, m: Measurement): Promise<{ verdicts: Verdicts; next: NextStep }>;
-  setSharing(memberId: string, change: Sharing): Promise<void>;
+  update(memberId: string, change: Change): Promise<void>;
+  /** Tells us whether the answer about this try-on is right. */
+  rate(renderId: string, right: boolean): Promise<void>;
   deleteMember(memberId: string): Promise<void>;
 }
 

@@ -1,3 +1,4 @@
+import type { Note } from "@/lib/proof";
 import type { CoverageLine, Measurement, ModelId, NextStep, RenderStatus, Size, Verdicts } from "@/lib/types";
 
 export interface PartyRec {
@@ -21,6 +22,8 @@ export interface RenderRec {
   /** When the owner's phone last asked about this try-on. */
   seenAt: number;
   resultUrl: string | null; message: string | null;
+  /** How long Clothsy took. null when nobody was watching it finish, or when it was made earlier for someone else. */
+  ms: number | null;
 }
 
 export interface CheckRec { renderId: string; memberId: string; step: number; verdicts: Verdicts; next: NextStep; reading: Measurement | null }
@@ -37,7 +40,7 @@ export interface Store {
   member(id: string): Promise<MemberRec | null>;
   addMember(m: MemberRec): Promise<void>;
   /** Changes one person. Does nothing once they've deleted themselves, so a late write can't bring them back. */
-  updateMember(id: string, change: Partial<Pick<MemberRec, "photo" | "sharePreview" | "shareFit">>): Promise<void>;
+  updateMember(id: string, change: Partial<Pick<MemberRec, "photo" | "sharePreview" | "shareFit" | "line">>): Promise<void>;
   /** Removes the member with every render, check and image. */
   removeMember(id: string): Promise<void>;
   render(id: string): Promise<RenderRec | null>;
@@ -61,6 +64,13 @@ export interface Store {
   /** Atomically takes one of the party's try-ons. False when none are left. */
   takeTryon(partyId: string, limit: number): Promise<boolean>;
   returnTryon(partyId: string): Promise<void>;
+  /** Keeps the first note under an id, so one try-on shared by two people counts once. */
+  addNote(n: Note): Promise<void>;
+  /** Keeps the latest note under an id. */
+  putNote(n: Note): Promise<void>;
+  /** What the person said about an answer. Does nothing when there's no such answer. */
+  rateNote(id: string, right: boolean): Promise<void>;
+  notes(): Promise<Note[]>;
 }
 
 const copy = <T>(v: T): T => structuredClone(v);
@@ -124,5 +134,10 @@ export class MemoryStore implements Store {
     p.tryons++;
     return true;
   }
+  private kept = new Map<string, Note>();
+  async addNote(n: Note) { if (!this.kept.has(n.id)) this.kept.set(n.id, copy(n)); }
+  async putNote(n: Note) { this.kept.set(n.id, copy(n)); }
+  async rateNote(id: string, right: boolean) { const n = this.kept.get(id); if (n?.kind === "answer") n.data.right = right; }
+  async notes() { return copy([...this.kept.values()]); }
   async returnTryon(partyId: string) { const p = this.parties.get(partyId); if (p && p.tryons > 0) p.tryons--; }
 }

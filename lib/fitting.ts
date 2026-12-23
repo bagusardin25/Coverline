@@ -6,7 +6,7 @@ export type FittingEvent =
   | { phase: "checking"; step: number; render: Render }
   | { phase: "step"; step: number; result: FittingStep };
 
-const sleep = (ms: number, signal?: AbortSignal) =>
+export const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     const id = setTimeout(resolve, ms);
     signal?.addEventListener("abort", () => { clearTimeout(id); reject(signal.reason); }, { once: true });
@@ -28,10 +28,12 @@ export async function runFitting(input: {
   let parentRenderId: string | undefined;
 
   for (let step = 0; ; step++) {
+    const began = Date.now();
     let render = await api.startRender(member.id, { garmentId, parentRenderId });
     while (render.status === "queued" || render.status === "rendering") {
       onEvent({ phase: render.status === "queued" ? "waiting" : "rendering", step, render });
-      await sleep(pollMs, signal);
+      // On a busy evening this can take a quarter of an hour. After two minutes there's no need to ask so often.
+      await sleep(Date.now() - began > 120_000 ? pollMs * 3 : pollMs, signal);
       render = await api.getRender(render.id);
     }
     if (render.status === "failed") throw new Error(render.message ?? "The try-on did not finish.");

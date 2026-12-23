@@ -31,20 +31,21 @@ export const visitorOf = (req: Request) => req.headers.get("x-forwarded-for")?.s
 export const secretOf = (req: Request) => req.headers.get("x-member-secret") ?? "";
 
 const share = z.number().min(0).max(1);
-const reading = share.nullable();
+const reading = share.nullable(), line = z.object({ arm: share, leg: share, neck: share, hair: z.boolean() });
 export const body = {
   party: z.object({ garmentId: z.string().max(40), title: z.string().trim().min(1).max(60) }),
   member: z.object({
     name: z.string().trim().min(1).max(40),
     size: z.enum(["XS", "S", "M", "L", "XL", "XXL"]),
     model: z.enum(["aisyah", "maya", "priya", "hannah"]),
-    line: z.object({ arm: share, leg: share, neck: share, hair: z.boolean() }),
+    line,
     sharePreview: z.boolean(),
     // Left out, it counts as a photo of a real person, which needs consent.
     ownPhoto: z.boolean().default(true),
     consent: z.boolean(),
   }),
-  sharing: z.object({ sharePreview: z.boolean().optional(), shareFit: z.boolean().optional() }),
+  change: z.object({ sharePreview: z.boolean().optional(), shareFit: z.boolean().optional(), line: line.optional() }),
+  right: z.object({ right: z.boolean() }),
   render: z.object({ garmentId: z.string().max(40), parentRenderId: z.string().max(40).optional() }),
   check: z.object({ arm: reading, leg: reading, neck: reading, hairVisible: z.boolean().nullable() }),
 };

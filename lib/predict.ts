@@ -64,12 +64,21 @@ const better = (a: Option, b: Option) => RANK[a.guess] - RANK[b.guess] || Number
  * null when there's nothing to go on, for example when the preview changed their headscarf.
  */
 export function outfitsFor(catalog: Garment[], steps: FittingStep[], line: CoverageLine): Option[] | null {
+  const fit = fitter(catalog, steps, line);
+  if (!fit) return null;
+  const layers = catalog.filter((g) => g.kind === "layer");
+  return catalog.filter((g) => g.kind === "dress").map((d) => [fit(d.id, null), ...layers.map((l) => fit(d.id, l.id))].sort(better)[0]!).sort(better);
+}
+
+/** Answers for one outfit at a time. null when there's nothing to go on. */
+export function fitter(catalog: Garment[], steps: FittingStep[], line: CoverageLine): ((dressId: string, layerId: string | null) => Option) | null {
   const good = steps.filter((s) => s.reading && s.verdicts.hair !== "short" && LIMBS.some((p) => s.reading![p] !== null));
   if (!good.length) return null;
   const { catalog: theirs, sure } = onThisPerson(catalog, good.map((s) => ({ garmentId: s.render.garmentId, layerId: s.render.layerId, reading: s.reading! })));
   const hairSure = !line.hair || good.some((s) => s.verdicts.hair === "covered");
 
-  const option = (dress: Garment, layer: Garment | null): Option => {
+  return (dressId, layerId) => {
+    const dress = theirs.find((g) => g.id === dressId)!, layer = theirs.find((g) => g.id === layerId) ?? null;
     const covers = { ...dress.covers, arm: Math.max(dress.covers.arm, layer?.covers.arm ?? 0) };
     const tried = steps.findLast((s) => s.render.garmentId === dress.id && s.render.layerId === (layer?.id ?? null));
     const v: Verdicts = { arm: limbVerdict(covers.arm, line.arm), leg: limbVerdict(covers.leg, line.leg), neck: limbVerdict(covers.neck, line.neck), hair: "covered" };
@@ -79,8 +88,6 @@ export function outfitsFor(catalog: Garment[], steps: FittingStep[], line: Cover
       guess: tried ? TRIED[overall(tried.verdicts)] : answer === "covered" ? (certain ? "likely" : "maybe") : answer === "close" ? "maybe" : "no",
     };
   };
-  const layers = theirs.filter((g) => g.kind === "layer");
-  return theirs.filter((g) => g.kind === "dress").map((d) => [option(d, null), ...layers.map((l) => option(d, l))].sort(better)[0]!).sort(better);
 }
 
 /** The best cut of each cloth for one person. */

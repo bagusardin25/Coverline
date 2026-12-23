@@ -8,6 +8,7 @@ const ROWS = [
   { what: "Your previews", where: "Stored so you can come back to them. The group sees them only if you share.", time: "14 days, or when you delete" },
   { what: "How covered you want to be", where: "Used to check your outfit. The group sees it only if you share your preview.", time: "14 days, or when you delete" },
   { what: "What the check read", where: "How far each try-on covered your arms, legs and neck, and whether hair showed. We use it to work out which other dresses would suit you. The group sees that only if you share your preview or choose to be counted.", time: "14 days, or when you delete" },
+  { what: "How well it worked", where: "How long each try-on took, whether the outfit covered, and what you said about the answer. Kept without your name, photo or line, for the figures on our Proof page.", time: "Stays after you delete, because nothing in it points to you" },
   { what: "Name, size and outfit", where: "The group sees your name, your size, the cut you end up in, its price, and whether it works.", time: "14 days, or when you delete" },
 ];
 

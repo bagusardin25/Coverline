@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import type { BodyMap } from "@/lib/body-map";
 import type { FittingEvent } from "@/lib/fitting";
 import { explain, list, money, outfitName, PART_NAME } from "@/lib/parts";
 import { bestCuts } from "@/lib/predict";
+import { seconds } from "@/lib/proof";
 import type { CoverageLine, FittingStep, ModelId } from "@/lib/types";
 import { failing, overall } from "@/lib/verdict";
 import { garment, storeFor } from "@/mocks/catalog";
@@ -36,7 +37,7 @@ export function Fitting(p: {
   failure: { message: string; code: string } | null; viewed: number | null; setViewed: (n: number) => void;
   sharing: boolean; counted: boolean; token: string; startDress: string;
   live: boolean; pictures: Record<string, Picture>; picturesFailed: boolean; before: { url: string; name: string } | null;
-  onShare: (v: boolean) => void; onCount: (v: boolean) => void; onRetry: () => void; onDelete: (() => Promise<void>) | null; onChangeLine: () => void; onChangePhoto: () => void;
+  onShare: (v: boolean) => void; onCount: (v: boolean) => void; onRetry: () => void; onDelete: (() => Promise<void>) | null; onChangeLine: () => void; onChangePhoto: () => void; onRate: (renderId: string, right: boolean) => Promise<void>;
 }) {
   const last = p.steps.length - 1, index = p.viewed ?? last;
   const shown = p.steps[index] ?? null, outfit = shown && wear(shown);
@@ -47,6 +48,12 @@ export function Fitting(p: {
   // While the next try-on is on its way, the last one stays on screen.
   const picture = shown ? p.pictures[shown.render.id] : p.event?.phase === "checking" ? p.pictures[p.event.render.id] : undefined;
   const others = p.finished ? bestCuts(storeFor(p.live), p.steps, p.line)?.filter((f) => f.family !== garment(p.startDress).family) ?? [] : [];
+  const waitingFor = p.event?.phase === "rendering" ? p.event.render.id : null, [slow, setSlow] = useState<string | null>(null);
+  useEffect(() => {
+    if (!waitingFor) return;
+    const timer = setTimeout(() => setSlow(waitingFor), 75_000);
+    return () => clearTimeout(timer);
+  }, [waitingFor]);
   const story = p.finished && index === last && state === "covered" ? changeStory(p.steps) : null;
   const again = ["PERSON_PHOTO_REJECTED", "PHOTO_EXPIRED"].includes(p.failure?.code ?? "");
 
@@ -71,7 +78,7 @@ export function Fitting(p: {
           </div>
         ) : (
           <p className={`mt-3 text-lg md:min-h-[3.2em] ${story ? "" : "text-ink-soft"}`}>
-            {story ?? (shown ? explain("you", shown.verdicts) : !p.live ? "This is a simulated preview, so it takes a few seconds." : place > 1 ? `You're number ${place} in line. Keep this page open.` : "Clothsy AI is working on your photo. Keep this page open.")}
+            {waitingFor && slow === waitingFor ? "Clothsy AI is busy, so this is taking longer than usual. You can close this page. Open your invite again later and carry on, your try-on will be waiting." : story ?? (shown ? explain("you", shown.verdicts) : !p.live ? "This is a simulated preview, so it takes a few seconds." : place > 1 ? `You're number ${place} in line. Keep this page open.` : "Clothsy AI is working on your photo. Keep this page open.")}
           </p>
         )}
       </div>
@@ -103,7 +110,7 @@ export function Fitting(p: {
               return (
                 <li key={s.render.id} className="border-b border-rule">
                   <button type="button" aria-pressed={i === index} onClick={() => p.setViewed(i)} className={`flex min-h-14 w-full items-center gap-3 px-2 py-2 text-left ${i === index ? "bg-white font-semibold" : "hover:bg-white"}`}>
-                    <span className="flex-1">{name}</span><span className="font-normal tabular-nums">{money(price)}</span>
+                    <span className="flex-1">{name}{s.render.latencyMs ? <span className="block text-sm font-normal text-ink-soft">Made by Clothsy AI in {seconds(s.render.latencyMs)}</span> : null}</span><span className="font-normal tabular-nums">{money(price)}</span>
                     <VerdictChip verdict={overall(s.verdicts)} />
                   </button>
                 </li>
@@ -115,6 +122,7 @@ export function Fitting(p: {
         {p.finished ? (
           <>
             {state !== "covered" && shown && index === last ? <p className="mt-4 font-medium">{shown.next.reason}</p> : null}
+            {p.live && shown && index === last && state !== "cant_tell" ? <Rate key={shown.render.id} onRate={(right) => p.onRate(shown.render.id, right)} /> : null}
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <Link href={`/p/${p.token}`} className="btn btn-primary">See the party</Link>
               <button type="button" className="btn btn-secondary" onClick={p.onChangeLine}>Change my coverage</button>
@@ -139,6 +147,26 @@ export function Fitting(p: {
           </>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** The person in the picture is the best judge of whether the check got it right. */
+function Rate({ onRate }: { onRate: (right: boolean) => Promise<void> }) {
+  const [state, setState] = useState<"asking" | "busy" | "thanks" | "failed">("asking");
+  const say = (right: boolean) => { setState("busy"); onRate(right).then(() => setState("thanks"), () => setState("failed")); };
+  return (
+    <div className="mt-6 border border-control bg-white p-4">
+      {state === "thanks" ? <p role="status">Thank you. It counts towards the figures on our <Link href="/proof" className="link">Proof page</Link>, without your name.</p> : (
+        <>
+          <p className="font-semibold">Look at the picture. Did we get it right?</p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <button type="button" disabled={state === "busy"} className="btn btn-secondary" onClick={() => say(true)}>Yes, that&apos;s right</button>
+            <button type="button" disabled={state === "busy"} className="btn btn-secondary" onClick={() => say(false)}>No, it&apos;s wrong</button>
+          </div>
+          {state === "failed" ? <p role="alert" className="mt-2 font-medium text-short">That didn&apos;t go through. Try again.</p> : null}
+        </>
+      )}
     </div>
   );
 }
