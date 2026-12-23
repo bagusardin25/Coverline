@@ -228,7 +228,8 @@ export class FittingService {
     const m = await store.member(r.memberId);
     if (!m?.photo) return this.finish(r, "failed", "The photo for this try-on is gone. Please add it again.");
     try {
-      if ((await this.creditsLeft()) - (await store.inFlight(this.now() - GIVE_UP_AFTER)) <= this.reserve) {
+      // Clothsy takes the credit when a try-on starts, so the balance already counts the ones still running.
+      if ((await this.creditsLeft()) <= this.reserve) {
         return this.finish(r, "failed", "Live try-on has used up its credits. The demo party still works.");
       }
       const garment = this.garment(r.layerId ?? r.garmentId);

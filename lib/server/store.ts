@@ -43,8 +43,6 @@ export interface Store {
   rendersOf(memberId: string): Promise<RenderRec[]>;
   /** Renders waiting for a start whose owner asked since `seenSince`, oldest first, across all parties. */
   queue(seenSince: number): Promise<RenderRec[]>;
-  /** Try-ons Clothsy is still working on that started after `since`. */
-  inFlight(since: number): Promise<number>;
   /** Writes about a try-on are dropped once its owner is gone. The same goes for checks and images. */
   putRender(r: RenderRec): Promise<void>;
   checksOf(memberId: string): Promise<CheckRec[]>;
@@ -94,7 +92,6 @@ export class MemoryStore implements Store {
   async render(id: string) { return copy(this.jobs.get(id) ?? null); }
   async rendersOf(memberId: string) { return copy([...this.jobs.values()].filter((r) => r.memberId === memberId).sort(byAge)); }
   async queue(seenSince: number) { return copy([...this.jobs.values()].filter((r) => r.status === "queued" && r.seenAt >= seenSince).sort(byAge)); }
-  async inFlight(since: number) { return [...this.jobs.values()].filter((r) => r.status === "rendering" && r.startedAt! > since).length; }
   async putRender(r: RenderRec) { if (this.people.has(r.memberId)) this.jobs.set(r.id, copy(r)); }
   async checksOf(memberId: string) { return copy([...this.checks.values()].filter((c) => c.memberId === memberId).sort((a, b) => a.step - b.step)); }
   async putCheck(c: CheckRec) { if (this.jobs.has(c.renderId)) this.checks.set(c.renderId, copy(c)); }

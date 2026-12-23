@@ -134,6 +134,17 @@ describe("a whole group on one account", () => {
   });
 });
 
+describe("spending down to the reserve", () => {
+  it("uses every credit above it, also while other try-ons are still running", async () => {
+    const { fake, svc, join } = setup({ creditReserve: 2 });
+    fake.credits = 5;
+    const { token } = await party(svc), started: string[] = [];
+    for (let i = 0; i < 4; i++) { const me = await join(token, i); started.push((await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" })).status); }
+    expect(started).toEqual(["rendering", "rendering", "rendering", "failed"]);
+    expect(fake.credits).toBe(2);
+  });
+});
+
 describe("people who close the page", () => {
   it("stops counting their try-ons after a while, so the next person can start", async () => {
     const { fake, svc, join } = setup({ creditReserve: 2 });
