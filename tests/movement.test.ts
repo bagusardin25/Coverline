@@ -8,6 +8,9 @@ import { Drape, Swing, place, type Cut } from "@/lib/three/drape";
 import { LENGTH, Rig, hold, newHold } from "@/lib/three/rig";
 import type { ModelId } from "@/lib/types";
 
+// All arithmetic, a quarter of a second each. On a computer that's busy with other work that can pass the usual five.
+vi.setConfig({ testTimeout: 30_000 });
+
 /** The site's own loader, fed the packed file from disk. */
 let f: FigureParts;
 beforeAll(async () => {
