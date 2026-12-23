@@ -1,0 +1,44 @@
+{
+  "name": "coverline",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "next dev -p 3107",
+    "dev:live": "node scripts/dev-live.mjs",
+    "dev:fake": "node scripts/dev-live.mjs --fake",
+    "build": "next build",
+    "start": "next start -p 3107",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "stage0": "node --env-file-if-exists=.env scripts/stage0.mts",
+    "verify": "npm run typecheck && npm test && npm run build",
+    "predev": "node scripts/copy-wasm.mjs",
+    "prebuild": "node scripts/copy-wasm.mjs",
+    "studio": "sh scripts/blender/build.sh"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.5.0",
+    "clothsy-ai": "^0.1.1",
+    "lenis": "^1.3.32",
+    "lucide-react": "^1.95.0",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "5.9",
+    "vitest": "^5.1.2"
+  }
+}
