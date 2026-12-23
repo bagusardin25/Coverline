@@ -7,7 +7,9 @@ export interface NewMember {
   size: Size;
   line: CoverageLine;
   sharePreview: boolean;
-  consent: true;
+  /** True when they add a photo of themselves. That needs their consent. A borrowed model doesn't. */
+  ownPhoto: boolean;
+  consent: boolean;
   model: ModelId;
 }
 
@@ -20,6 +22,8 @@ export interface CoverlineApi {
   createParty(input: { garmentId: string; title: string }): Promise<{ token: string; organizerPath: string; memberPath: string }>;
   getParty(token: string): Promise<PublicParty>;
   addMember(token: string, input: NewMember): Promise<Member>;
+  /** Your own answers and try-ons, for when you come back. */
+  getMember(memberId: string): Promise<Member>;
   uploadPhoto(memberId: string, photo: File | null): Promise<void>;
   startRender(memberId: string, input: { garmentId: string; parentRenderId?: string }): Promise<Render>;
   getRender(id: string): Promise<Render>;

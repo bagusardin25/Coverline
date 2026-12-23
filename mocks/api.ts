@@ -64,15 +64,17 @@ export const mockApi: CoverlineApi = {
 
   async addMember(token, input) {
     await wait(300);
-    if (!input.consent) throw new ApiError("CONSENT_REQUIRED", "Consent is needed before a photo can be used.");
+    if (input.ownPhoto && !input.consent) throw new ApiError("CONSENT_REQUIRED", "Consent is needed before a photo can be used.");
     const s = load(), party = partyOf(s, token);
     if (!party) throw new ApiError("NOT_FOUND", "We can't find this party.");
-    const member: Member = { id: id(), name: input.name, size: input.size, model: input.model, line: input.line, sharePreview: input.sharePreview, shareFit: false, steps: [] };
+    const member: Member = { id: id(), name: input.name, size: input.size, model: input.model, line: input.line, sharePreview: input.sharePreview, shareFit: false, ownPhoto: input.ownPhoto, steps: [] };
     party.members.push(member);
     s.parties[token] = party;
     save(s);
     return member;
   },
+
+  async getMember(memberId) { return structuredClone(findMember(load(), memberId).member); },
 
   async uploadPhoto() {
     await wait(400);

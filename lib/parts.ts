@@ -23,7 +23,7 @@ export function describeLine(line: CoverageLine): string {
 export const VERDICT_NAME: Record<Verdict, string> = {
   covered: "Covered",
   close: "Close call",
-  short: "Shows",
+  short: "Not covered",
   cant_tell: "Can't tell",
 };
 

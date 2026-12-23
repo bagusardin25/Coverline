@@ -49,11 +49,13 @@ export interface FittingDeps {
   loadGarmentPhoto: (g: Garment) => Promise<Image>;
   fetch?: typeof fetch;
   now?: () => number;
+  /** Fingerprints of the model photos anyone may borrow. Any other photo needs its owner's consent. */
+  borrowed?: () => Promise<string[]>;
   /** Credits held back so a public link can't empty the account. */
   creditReserve?: number;
 }
 
-export interface JoinInput { name: string; size: Size; line: CoverageLine; model: ModelId; sharePreview: boolean; consent: boolean }
+export interface JoinInput { name: string; size: Size; line: CoverageLine; model: ModelId; sharePreview: boolean; ownPhoto: boolean; consent: boolean }
 
 export class FittingService {
   private readonly now: () => number;
@@ -93,17 +95,20 @@ export class FittingService {
   }
 
   async join(token: string, input: JoinInput): Promise<{ member: Member; secret: string }> {
-    if (!input.consent) throw new ApiError("CONSENT_REQUIRED", "Consent is needed before a photo can be used.");
+    if (input.ownPhoto && !input.consent) throw new ApiError("CONSENT_REQUIRED", "Consent is needed before a photo can be used.");
     const party = await this.partyFor(token);
     if ((await this.d.store.members(party.id)).length >= PARTY_LIMITS.people) throw new ApiError("PARTY_FULL", `This party is full. One link works for ${PARTY_LIMITS.people} people.`);
     const secret = newToken();
     const rec: MemberRec = {
       id: newId(), partyId: party.id, secretHash: sha(secret), name: input.name, size: input.size, model: input.model, line: input.line,
-      sharePreview: input.sharePreview, shareFit: false, consentAt: this.now(), consentVersion: CONSENT_VERSION, createdAt: this.now(), photo: null,
+      sharePreview: input.sharePreview, shareFit: false, consentAt: input.ownPhoto ? this.now() : null, consentVersion: CONSENT_VERSION, createdAt: this.now(), photo: null,
     };
     await this.d.store.addMember(rec);
     return { member: await this.fullMember(rec), secret };
   }
+
+  /** Someone's own answers and try-ons, so they can come back to them. */
+  async mine(memberId: string, secret: string): Promise<Member> { return this.fullMember(await this.owner(memberId, secret)); }
 
   async setSharing(memberId: string, secret: string, { sharePreview, shareFit }: Sharing) {
     await this.owner(memberId, secret);
@@ -121,6 +126,8 @@ export class FittingService {
   async uploadPhoto(memberId: string, secret: string, photo: Image) {
     const m = await this.owner(memberId, secret);
     const hash = sha(photo.bytes);
+    // Checked here too, so saying "I borrowed a model" can't send a photo of a person who never agreed.
+    if (m.consentAt === null && !(await this.d.borrowed?.())?.includes(hash)) throw new ApiError("CONSENT_REQUIRED", "Consent is needed before a photo can be used.");
     if (m.photo?.hash === hash && m.photo.expiresAt > this.now() + HOUR) return;
     const up = await this.upload(photo);
     await this.d.store.updateMember(memberId, { photo: { hash, ...up } });
@@ -355,7 +362,7 @@ export class FittingService {
       const render = await this.view(r);
       return { render: imageUrl ? { ...render, imageUrl: imageUrl(r) } : render, verdicts: c.verdicts, next: c.next, reading: c.reading };
     }));
-    return { id: m.id, name: m.name, size: m.size, model: m.model, line: m.line, sharePreview: m.sharePreview, shareFit: m.shareFit, steps };
+    return { id: m.id, name: m.name, size: m.size, model: m.model, line: m.line, sharePreview: m.sharePreview, shareFit: m.shareFit, ownPhoto: m.consentAt !== null, steps };
   }
 
   private garment(id: string): Garment {

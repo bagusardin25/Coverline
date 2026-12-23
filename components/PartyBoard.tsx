@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFor } from "@/lib/api";
+import { myId } from "@/lib/mine";
 import { describeLine, explain, money, outfitName } from "@/lib/parts";
 import type { PublicMember, PublicParty, PublicStep } from "@/lib/types";
 import { garment } from "@/mocks/catalog";
@@ -26,6 +27,7 @@ export function PartyBoard({ token }: { token: string }) {
   const [stage, setStage] = useState<Stage>("final");
   const [playing, setPlaying] = useState(false);
   const [origin, setOrigin] = useState("");
+  const [me, setMe] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const refresh = useCallback(async (first: boolean) => {
@@ -33,7 +35,9 @@ export function PartyBoard({ token }: { token: string }) {
       const p = await apiFor(token).getParty(token);
       setParty(p);
       setError(null);
-      if (first && p.isDemo) setStage("first");
+      setMe(myId(token));
+      // The untouched demo opens on the problem. Once someone real has joined, the board opens on where they ended up.
+      if (first && p.isDemo && p.members.every((m) => m.id.startsWith("demo-"))) setStage("first");
     } catch (e) {
       if (first) setError(e instanceof Error ? e.message : "This party didn't load.");
     }
@@ -97,6 +101,7 @@ export function PartyBoard({ token }: { token: string }) {
               ? <button type="button" className="btn btn-primary" onClick={() => setStage("final")}>Apply the fixes</button>
               : <button type="button" className="btn btn-primary" disabled={playing} onClick={replay}>{playing ? "Replaying…" : "Replay the fitting"}</button>
           ) : null}
+          {party.members.some((m) => m.id === me) ? <Link href={`/j/${party.token}`} className="btn btn-secondary">Back to my result</Link> : null}
           <CopyButton text={invite}>Copy invite link</CopyButton>
         </div>
       </div>
@@ -120,10 +125,10 @@ export function PartyBoard({ token }: { token: string }) {
         </div>
       ) : (
         <section aria-label="The party" className="relative -mx-5 mt-8 bg-stage pt-10 sm:-mx-8 lg:-mx-12">
-          <Stage3D className="-mt-10 pt-10">
+          <Stage3D explain className="-mt-10 pt-10">
           {simulated || party.isDemo ? <SimulatedTag className="absolute -top-10 left-0" /> : null}
           <ul className={crowd(party.members.length)}>
-            {party.members.map((m) => <Person key={m.id} member={m} stage={stage} />)}
+            {party.members.map((m) => <Person key={m.id} member={m} stage={stage} mine={m.id === me} />)}
           </ul>
           </Stage3D>
         </section>
@@ -134,7 +139,7 @@ export function PartyBoard({ token }: { token: string }) {
   );
 }
 
-function Person({ member: m, stage }: { member: PublicMember; stage: Stage }) {
+function Person({ member: m, stage, mine }: { member: PublicMember; stage: Stage; mine: boolean }) {
   const step = stepAt(m, stage), waiting = m.steps.length === 0;
   const { dress, layer } = step ? wear(step) : { dress: null, layer: null };
   const hidden = !m.sharePreview;
@@ -153,13 +158,13 @@ function Person({ member: m, stage }: { member: PublicMember; stage: Stage }) {
       ) : <Figure3D model={m.model} dress={dress} layer={layer} line={m.line} verdicts={step?.verdicts ?? null} curtain={hidden}
         label={hidden ? `${m.name} keeps this preview private.` : `3D figure of ${m.name}. ${summary}`} className="mx-auto w-full max-w-[230px] md:!aspect-auto md:h-[min(58vh,600px)] md:max-w-none" />}
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="text-[1.7rem] !leading-tight">{m.name}</h2>
+        <h2 className="text-[1.7rem] !leading-tight">{m.name}{mine ? <span className="font-sans text-base text-ink-soft"> (you)</span> : null}</h2>
         {step ? <VerdictChip verdict={step.overall} /> : null}
       </div>
       <p className="mt-1 text-[0.95rem] text-ink-soft">
         {waiting ? "Still in the fitting." : !step ? (m.line ? describeLine(m.line) : "Line kept private.")
           : swapped && dress ? `${layer ? "Layered with" : "Moved to"} ${layer ? layer.name : dress.name}.`
-          : step.overall !== "covered" ? hidden ? "This one doesn't work yet." : summary
+          : step.overall !== "covered" ? hidden ? (stage === "first" ? "The first one didn't work." : "Nothing has worked yet.") : summary
           : dress ? `${outfitName(dress, layer)} works as is.` : null}
       </p>
       {hidden && step ? <p className="mt-1 text-[0.95rem] text-ink-soft">Preview kept private.</p> : null}

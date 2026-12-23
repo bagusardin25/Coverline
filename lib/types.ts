@@ -92,6 +92,8 @@ export interface Member {
   sharePreview: boolean;
   /** Lets the group see which cloths would suit them, while the preview stays private. */
   shareFit: boolean;
+  /** False when they borrowed one of our models, so no picture of them was ever used. */
+  ownPhoto: boolean;
   steps: FittingStep[];
 }
 

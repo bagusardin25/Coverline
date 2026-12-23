@@ -19,6 +19,7 @@ describe.skipIf(!onPostgres)("Postgres storage", () => {
     await db.addParty(party()); await db.addMember(member());
     expect(await db.partyByToken("hash-p1")).toEqual(party());
     expect(await db.member("m1")).toEqual(member());
+    await db.addMember({ ...member("m0"), consentAt: null, createdAt: 1 }); expect((await db.member("m0"))!.consentAt).toBeNull(); await db.removeMember("m0");
     await db.updateMember("m1", { photo }); await db.updateMember("m1", { sharePreview: true }); await db.updateMember("m1", { shareFit: true });
     expect(await db.members("p1")).toEqual([{ ...member(), photo, sharePreview: true, shareFit: true }]);
     await db.putRender(render()); await db.putRender(done);

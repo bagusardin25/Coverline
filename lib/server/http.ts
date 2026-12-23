@@ -40,6 +40,8 @@ export const body = {
     model: z.enum(["aisyah", "maya", "priya", "hannah"]),
     line: z.object({ arm: share, leg: share, neck: share, hair: z.boolean() }),
     sharePreview: z.boolean(),
+    // Left out, it counts as a photo of a real person, which needs consent.
+    ownPhoto: z.boolean().default(true),
     consent: z.boolean(),
   }),
   sharing: z.object({ sharePreview: z.boolean().optional(), shareFit: z.boolean().optional() }),

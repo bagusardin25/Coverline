@@ -4,6 +4,7 @@ import path from "node:path";
 import { Clothsy } from "clothsy-ai";
 import { ApiError } from "@/lib/errors";
 import { storeFor } from "@/mocks/catalog";
+import { MODELS } from "@/mocks/people";
 import { FittingService } from "./fitting-service";
 import { connect, PostgresStore } from "./postgres-store";
 import { MemoryStore } from "./store";
@@ -30,6 +31,7 @@ export function service(): FittingService {
     store: url ? new PostgresStore(connect(url)) : new MemoryStore(),
     clothsy: new Clothsy(),
     catalog: storeFor(true),
+    borrowed: async () => Promise.all(Object.values(MODELS).flatMap((m) => (m.photo ? [readFile(path.join(process.cwd(), "public", m.photo)).then((b) => createHash("sha256").update(b).digest("hex"))] : []))),
     creditReserve: Number(process.env.CLOTHSY_CREDIT_RESERVE ?? 2),
     loadGarmentPhoto: async (g) => {
       if (!g.photo) throw new ApiError("BAD_REQUEST", `${g.name} has no product photo yet.`);

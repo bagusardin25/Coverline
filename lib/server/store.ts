@@ -8,7 +8,8 @@ export interface PartyRec {
 
 export interface MemberRec {
   id: string; partyId: string; secretHash: string; name: string; size: Size; model: ModelId; line: CoverageLine;
-  sharePreview: boolean; shareFit: boolean; consentAt: number; consentVersion: string; createdAt: number;
+  sharePreview: boolean; shareFit: boolean; /** null when they borrowed one of our models, so there was nothing to agree to. */
+  consentAt: number | null; consentVersion: string; createdAt: number;
   /** The photo itself is never stored here, only its hash and Clothsy's 24-hour id. */
   photo: { hash: string; imageId: string; expiresAt: number } | null;
 }

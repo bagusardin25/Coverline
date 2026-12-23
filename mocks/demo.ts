@@ -26,7 +26,7 @@ export function simulateSteps(memberId: string, model: ModelId, line: CoverageLi
 }
 
 const person = (model: ModelId, name: string, size: Size, line: CoverageLine, sharePreview: boolean): Member => ({
-  id: `demo-${model}`, name, size, model, line, sharePreview, shareFit: true, steps: simulateSteps(`demo-${model}`, model, line, "sena-midi"),
+  id: `demo-${model}`, name, size, model, line, sharePreview, shareFit: true, ownPhoto: false, steps: simulateSteps(`demo-${model}`, model, line, "sena-midi"),
 });
 
 export const DEMO_PARTY: Party = {

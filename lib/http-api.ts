@@ -43,6 +43,7 @@ export const httpApi: CoverlineApi = {
     remember(member.id, secret);
     return member;
   },
+  getMember: (memberId) => call(`/members/${memberId}`, { headers: ownerHeaders(memberId) }),
   uploadPhoto: async (memberId, photo) => {
     if (!photo) throw new ApiError("BAD_REQUEST", "Add a photo first.");
     const body = new FormData();
