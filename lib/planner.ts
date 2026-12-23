@@ -1,4 +1,5 @@
-import { onThisPerson, type Worn } from "./predict";
+import { list, PART_NAME } from "./parts";
+import { lineFor, onThisPerson, type Worn } from "./predict";
 import type { CoverageLine, Garment, NextStep, Verdicts } from "./types";
 import { COVERED_SLACK, failing, overall } from "./verdict";
 
@@ -20,7 +21,7 @@ export function planNext(input: {
   /** Everything they've tried on so far. With it, the next pick goes by their body instead of the store's figures. */
   worn?: Worn[];
 }): NextStep {
-  const { garmentId, layerId, line, verdicts, fixes } = input, catalog = input.worn ? onThisPerson(input.catalog, input.worn).catalog : input.catalog;
+  const { garmentId, layerId, verdicts, fixes } = input, line = lineFor(input.line, input.worn ?? []), catalog = input.worn ? onThisPerson(input.catalog, input.worn).catalog : input.catalog;
   if (overall(verdicts) === "covered") return { action: "done", reason: "Nothing shows past the line." };
 
   const parts = failing(verdicts);
@@ -47,5 +48,7 @@ export function planNext(input: {
     const layer = catalog.find((g) => g.kind === "layer" && reaches(g.covers.arm, line.arm));
     if (layer) return { action: "layer", garmentId, layerId: layer.id, reason: `${layer.name} over the same dress.` };
   }
-  return { action: "stop", reason: "Nothing in this store reaches that line in the same dress." };
+  // Says which part it is, because that's what they can change.
+  const never = parts.filter((p) => p !== "hair" && !catalog.some((g) => g.kind === "dress" && g.family === current.family && reaches(g.covers[p], line[p])));
+  return { action: "stop", reason: `Nothing in this cloth covers your ${list((never.length ? never : parts).map((p) => PART_NAME[p].toLowerCase()))} that far.` };
 }

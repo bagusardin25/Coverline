@@ -19,7 +19,7 @@ export default async function ProofPage() {
   const { proof: p, current } = await figures();
   const rows: { what: string; figure: string | null; from: string; how: string }[] = [
     { what: "Time for a try-on", figure: `${seconds(p.medianMs!)}`, from: `The median of ${p.timed} try-ons. The slowest took ${seconds(p.slowestMs!)}.`, how: "From sending it to Clothsy AI to the finished picture. We look every few seconds, so it can be up to three seconds less. Try-ons nobody was watching aren't timed." },
-    { what: "Answers people agree with", figure: p.asked ? `${p.right} of ${p.asked}` : null, from: p.asked ? "Asked of the person in the picture." : "Nobody has been asked yet.", how: "After a fitting we ask whether we got it right. The person in the picture decides." },
+    { what: "Answers people agree with", figure: p.asked ? `${p.right} of ${p.asked}` : null, from: p.asked ? "Asked of the person in the picture." : "Nobody has been asked yet.", how: "After a fitting with their own photo, we ask people whether we got it right. Borrowed models aren't counted." },
     { what: "Try-ons per person", figure: p.perPerson ? p.perPerson.toFixed(1) : null, from: p.people ? `${runs(p.people, "finished fitting")}, ${p.covered} ended covered.` : "No finished fittings counted yet.", how: "How many it took to get someone covered, or to find out that the store can't." },
     { what: "Predicted dresses that worked", figure: p.predicted ? `${p.predictedRight} of ${p.predicted}` : null, from: p.predicted ? "Tried on for real after we said they should work." : "None tried on for real yet.", how: "Before a fix, we say whether it should work. Then the try-on shows whether it did." },
     { what: "Answers we refused to give", figure: p.answers ? `${p.cantTell} of ${p.answers}` : null, from: p.answers ? "Part of the picture couldn't be read." : "No answers counted yet.", how: "A low number isn't the goal. A wrong answer is worse than no answer." },
@@ -50,7 +50,7 @@ export default async function ProofPage() {
       <p className="mt-4 max-w-[62ch] text-ink-soft">All on 23 December 2026. The people in them are AI-generated.</p>
 
       <h2 className="mt-16 text-[clamp(1.8rem,3.6vw,2.6rem)]">Predicting the next dress</h2>
-      <p className="mt-4 max-w-[62ch]">What we read from the first of those try-ons predicted the second to within 5% of the length of each limb. That&apos;s one person, so it&apos;s a good sign and not a result.</p>
+      <p className="mt-4 max-w-[62ch]">What we read from the first of those try-ons predicted the second to within 5% of the length of each limb. Later we also predicted that a longer dress would cover the same person, and the try-on agreed. That&apos;s one person, so it&apos;s a good sign and not a result.</p>
 
       <h2 className="mt-16 text-[clamp(1.8rem,3.6vw,2.6rem)]">How the check decides</h2>
       <p className="mt-4 max-w-[62ch]">For each limb we find how far down it&apos;s covered and compare that with the person&apos;s line. Up to {COVERED_SLACK * 100}% of the limb&apos;s length short still counts as covered, and up to {CLOSE_SLACK * 100}% is a close call. Anything more isn&apos;t covered. These limits are first guesses, and we&apos;ll set them again from what people tell us.</p>

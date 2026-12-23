@@ -31,13 +31,13 @@ The figures in this demo are 3D drawings, so anyone can try it without a photo.
 
 ## On a real photo
 
-<img src="docs/images/try-on.jpg" alt="Three pictures. A woman in a headscarf, grey top and trousers. The same woman in a short-sleeved aubergine dress: cords mark her lines at the wrists, hem and neck, and her bare arms are striped red. The same dress with an ivory jacket over it, where every cord is green." width="100%">
+<img src="docs/images/try-on.jpg" alt="Three pictures. A woman in a headscarf, grey top and trousers. The same woman in a short-sleeved aubergine dress: cords mark her lines at the wrists and ankles, and her bare arms, shins and the gap under her headscarf are striped red. The same woman in the long version of that dress, covered to the wrist, ankle and headscarf, with green cords." width="100%">
 
-These are two real Clothsy AI try-ons, the second one made on top of the first. The headscarf stays, no hair appears, and the dress under the jacket is the same dress.
+These are two real Clothsy AI try-ons of the same photo. On the live site, the first dress fell short of her lines and the app picked the longer cut by itself. That one took 18 seconds. Her face and headscarf stay the same, and no hair appears.
 
 The cords are the lines. Red stripes mark skin that shows past them, exactly where the check found it. **[Drag them yourself](https://coverline-one.vercel.app/#real)** on the home page: no code and no photo needed.
 
-The check also reads the small gap left at the neck. For someone whose line is higher, that counts as showing, and the app looks for a cut with a higher neck. The woman is AI-generated and doesn't exist.
+The check also reads the small gap between the neckline and the headscarf. For someone whose line is higher, that counts as showing. The headscarf covers the rest, so the app looks for a cut that reaches it. The woman is AI-generated and doesn't exist.
 
 ## One try-on, the whole store
 
@@ -45,7 +45,7 @@ The check also reads the small gap left at the neck. For someone whose line is h
 
 A try-on also shows how a dress sits on that person. From it, Coverline works out every other dress in the store, without using another credit, and puts the fabrics that suit the whole group first. Guesses have a dashed label, and only a real try-on turns one into "Works, tried on".
 
-We tested the idea on the two real try-ons above. What the check read from the first one predicted the second to within 5% of the limb's length. That's one person, so it's a promising sign and not an accuracy figure ([test](tests/predict.test.ts)).
+We tested the idea on real try-ons of the woman above. What the check read from the first dress predicted a jacket over it to within 5% of the limb's length, and it said the long dress would cover her before that one was made. That's one person, so it's a promising sign and not an accuracy figure ([test](tests/predict.test.ts)).
 
 ## How it works
 
@@ -106,7 +106,7 @@ A whole group shares one account and its limits, so there's a queue: first come,
 | Part | Status |
 |---|---|
 | Clothsy AI try-ons | Live, for parties started with a code. Labelled "AI-generated try-on" |
-| Coverage check on a photo (MediaPipe, in the browser) | Live. After each fitting we ask the person whether it got it right, and show the count on the [Proof page](https://coverline-one.vercel.app/proof) |
+| Coverage check on a photo (MediaPipe, in the browser) | Live. After a fitting with their own photo, we ask the person whether it got it right, and show the count on the [Proof page](https://coverline-one.vercel.app/proof) |
 | Fix planner, queue, credit guard | Live and tested |
 | Guesses about dresses nobody has tried on | Live. Checked against one real try-on so far |
 | Shared storage (Supabase Postgres) | Live and tested |
@@ -118,6 +118,7 @@ A whole group shares one account and its limits, so there's a queue: first come,
 - A try-on shows look and coverage. It can't tell you whether a size will fit.
 - Our speed and accuracy figures come from very few real try-ons. The [Proof page](https://coverline-one.vercel.app/proof) counts them live and says how many each figure is based on.
 - Three of the seven dresses have no product photo yet, so real try-ons leave them out.
+- The check needs WebGL. A browser without it is told so before anything is sent.
 
 ## Run it yourself
 

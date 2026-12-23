@@ -36,7 +36,7 @@ export function Fitting(p: {
   model: ModelId; line: CoverageLine; steps: FittingStep[]; event: FittingEvent | null; finished: boolean;
   failure: { message: string; code: string } | null; viewed: number | null; setViewed: (n: number) => void;
   sharing: boolean; counted: boolean; token: string; startDress: string;
-  live: boolean; pictures: Record<string, Picture>; picturesFailed: boolean; before: { url: string; name: string } | null;
+  live: boolean; /** The picture is of them, not of a borrowed model. */ own: boolean; pictures: Record<string, Picture>; picturesFailed: boolean; before: { url: string; name: string } | null;
   onShare: (v: boolean) => void; onCount: (v: boolean) => void; onRetry: () => void; onDelete: (() => Promise<void>) | null; onChangeLine: () => void; onChangePhoto: () => void; onRate: (renderId: string, right: boolean) => Promise<void>;
 }) {
   const last = p.steps.length - 1, index = p.viewed ?? last;
@@ -122,7 +122,7 @@ export function Fitting(p: {
         {p.finished ? (
           <>
             {state !== "covered" && shown && index === last ? <p className="mt-4 font-medium">{shown.next.reason}</p> : null}
-            {p.live && shown && index === last && state !== "cant_tell" ? <Rate key={shown.render.id} onRate={(right) => p.onRate(shown.render.id, right)} /> : null}
+            {p.live && p.own && shown && index === last && state !== "cant_tell" ? <Rate key={shown.render.id} onRate={(right) => p.onRate(shown.render.id, right)} /> : null}
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <Link href={`/p/${p.token}`} className="btn btn-primary">See the party</Link>
               <button type="button" className="btn btn-secondary" onClick={p.onChangeLine}>Change my coverage</button>
@@ -143,7 +143,7 @@ export function Fitting(p: {
               )}
             </fieldset>
             {p.onDelete ? <div className="mt-5"><DeleteMine onDelete={p.onDelete} /></div> : null}
-            <AlsoForYou fits={others} again={overall(p.steps[last]!.verdicts) === "covered"} />
+            <AlsoForYou live={p.live} fits={others} again={overall(p.steps[last]!.verdicts) === "covered"} />
           </>
         ) : null}
       </div>

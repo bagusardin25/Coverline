@@ -47,7 +47,7 @@ export const body = {
   change: z.object({ sharePreview: z.boolean().optional(), shareFit: z.boolean().optional(), line: line.optional() }),
   right: z.object({ right: z.boolean() }),
   render: z.object({ garmentId: z.string().max(40), parentRenderId: z.string().max(40).optional() }),
-  check: z.object({ arm: reading, leg: reading, neck: reading, hairVisible: z.boolean().nullable() }),
+  check: z.object({ arm: reading, leg: reading, neck: reading, hairVisible: z.boolean().nullable(), scarfFrom: reading.optional() }),
 };
 
 const MAX_PHOTO = 4 * 1024 * 1024;

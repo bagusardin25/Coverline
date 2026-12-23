@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLASS, coveredTo, limbProfile, neckCoveredTo, readBody, worst, type ClassAt, type Landmark } from "@/lib/measure-core";
+import { CLASS, coveredTo, limbProfile, neckCoveredTo, readBody, scarfStart, worst, type ClassAt, type Landmark } from "@/lib/measure-core";
 
 const limb = [{ x: 100, y: 0 }, { x: 100, y: 100 }, { x: 100, y: 200 }] as const;
 /** A straight 30 px wide limb, clothed down to `end` pixels, skin after that. */
@@ -38,6 +38,14 @@ describe("neck", () => {
   it("counts a scarf as cover, and long hair as neither", () => {
     expect(neckCoveredTo(low, chin, () => CLASS.clothes)).toBe(1);
     expect(neckCoveredTo(low, chin, () => CLASS.hair)).toBeNull();
+  });
+  it("finds where a headscarf takes over from bare skin, and isn't fooled by a necklace", () => {
+    // Cloth, then skin, then a scarf up to a chin that peeks out.
+    const scarf: ClassAt = (_, y) => (y > 60 ? CLASS.clothes : y > 40 ? CLASS.bodySkin : y > 3 ? CLASS.clothes : CLASS.faceSkin);
+    expect(neckCoveredTo(low, chin, scarf)).toBeCloseTo(0.4, 1); expect(scarfStart(low, chin, scarf)).toBeCloseTo(0.6, 1);
+    expect(scarfStart(low, chin, (_, y) => (y > 60 ? CLASS.clothes : y > 30 && y < 34 ? CLASS.other : CLASS.bodySkin))).toBeNull();
+    expect(scarfStart(low, chin, (_, y) => (y > 60 ? CLASS.clothes : y > 40 ? CLASS.bodySkin : CLASS.hair))).toBeNull();
+    expect(scarfStart(low, chin, () => CLASS.clothes)).toBeNull();
   });
 });
 

@@ -99,6 +99,38 @@ describe("the next pick goes by the body", () => {
   });
 });
 
+describe("someone in a headscarf", () => {
+  // What the check read for a guest who was told that nothing in the store would do.
+  const line: CoverageLine = { arm: 1, leg: 1, neck: 1, hair: true }, reading: Measurement = { arm: 0.3, leg: 0.75, neck: 0.4625, hairVisible: false, scarfFrom: 0.5875 };
+  const verdicts = judge(reading, line), worn = [{ garmentId: "sena-midi", layerId: null, reading }];
+  it("still sees the bare gap between a low neckline and the scarf", () => {
+    expect(verdicts.neck).toBe("short");
+    expect(judge({ ...reading, neck: 0.55 }, line).neck).toBe("close");
+    expect(judge({ ...reading, neck: 0.57 }, line).neck).toBe("covered");
+  });
+  it("is offered the dress that reaches the scarf, also in a live party", () => {
+    expect(planNext({ catalog: storeFor(true), garmentId: "sena-midi", layerId: null, line, verdicts, fixes: 0, worn })).toMatchObject({ action: "swap", garmentId: "sena-long" });
+    expect(outfitsFor(CATALOG, [step("sena-midi", reading, line)], line)!.find((o) => o.garmentId === "sena-long")!.guess).toBe("likely");
+  });
+  it("was right about the real Sena Long before it was made", () => {
+    const first = real("sena-midi"), before = outfitsFor(CATALOG, [step("sena-midi", first, line)], line)!.find((o) => o.garmentId === "sena-long")!;
+    expect(before).toMatchObject({ guess: "likely", layerId: null });
+    expect(overall(judge(real("sena-long"), line))).toBe("covered");
+    expect(overall(judge(first, line))).toBe("short");
+    // The jacket only ever helped the arms.
+    expect(judge(real("sena-midi-jacket"), line)).toMatchObject({ arm: "covered", leg: "short", neck: "short" });
+  });
+  it("agrees with what we read from the real try-on", () => {
+    expect(real("sena-midi").scarfFrom).toBeCloseTo(real("sena-midi-jacket").scarfFrom!, 1);
+    expect(real("sena-midi").scarfFrom!).toBeGreaterThan(real("sena-midi").neck!);
+  });
+  it("doesn't help someone without one, and says which part falls short", () => {
+    const bare = { ...reading, scarfFrom: null }, v = judge(bare, { ...line, hair: false });
+    const next = planNext({ catalog: CATALOG, garmentId: "sena-midi", layerId: null, line: { ...line, hair: false }, verdicts: v, fixes: 0, worn: [{ ...worn[0]!, reading: bare }] });
+    expect(next).toEqual({ action: "stop", reason: "Nothing in this cloth covers your neck that far." });
+  });
+});
+
 describe("a cloth for the whole group", () => {
   const members = toPublicParty(DEMO_PARTY, CATALOG).members;
   it("puts the cloth that suits the most people first", () => {

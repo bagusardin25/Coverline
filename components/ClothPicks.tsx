@@ -8,9 +8,8 @@ import { clothName, list, outfitName } from "@/lib/parts";
 import { rankCloths, works } from "@/lib/predict";
 import type { Fit, Guess, PublicMember, PublicParty } from "@/lib/types";
 import { garment, storeFor } from "@/mocks/catalog";
-import { Cast } from "./Cast";
 import { Figure3D, Stage3D } from "./Stage3D";
-import { crowd, SimulatedTag } from "./ui";
+import { crowd, DressPicture, SimulatedTag } from "./ui";
 
 const LOOK: Record<Guess, { name: string; cls: string; Icon: typeof Check }> = {
   yes: { name: "Works, tried on", cls: "border-transparent bg-covered-tint text-covered", Icon: Check },
@@ -85,7 +84,7 @@ function Wearer({ member: m, fit }: { member: PublicMember; fit: Fit }) {
 }
 
 /** For one person, on their own phone: what else would suit them. */
-export function AlsoForYou({ fits, again }: { fits: Fit[]; again: boolean }) {
+export function AlsoForYou({ fits, again, live }: { fits: Fit[]; again: boolean; live: boolean }) {
   const good = fits.filter((f) => works(f.guess));
   if (!good.length) return null;
   return (
@@ -95,7 +94,7 @@ export function AlsoForYou({ fits, again }: { fits: Fit[]; again: boolean }) {
       <ul className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3">
         {good.map((f) => (
           <li key={f.family}>
-            <span className="block aspect-[3/4] overflow-clip bg-stage"><Cast id={f.garmentId!} sizes="(min-width: 768px) 190px, 45vw" className="size-full object-cover" /></span>
+            <span className="block aspect-[3/4] overflow-clip bg-stage"><DressPicture garment={garment(f.garmentId!)} live={live} sizes="(min-width: 768px) 190px, 45vw" className="size-full" /></span>
             <span className="mb-1.5 mt-3 block font-semibold leading-snug">{cutName(f)}</span>
             <GuessChip guess={f.guess} />
           </li>

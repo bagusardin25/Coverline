@@ -6,7 +6,7 @@ import type { Guess, Verdict } from "./types";
  */
 export type Note =
   | { id: string; kind: "render"; at: number; data: { ok: boolean; /** null when nobody was watching, so we can't time it. */ ms: number | null } }
-  | { id: string; kind: "answer"; at: number; data: { overall: Verdict; /** What we'd said about this outfit before it was tried on. */ guess: Guess | null; step: number; end: boolean; /** Whether the person in it says the answer is right. */ right: boolean | null } };
+  | { id: string; kind: "answer"; at: number; data: { overall: Verdict; /** What we'd said about this outfit before it was tried on. */ guess: Guess | null; step: number; end: boolean; /** Whether the person in it says the answer is right. */ right: boolean | null; /** True when it was a photo of them, not a borrowed model. */ own?: boolean } };
 
 /** New try-ons from before the site kept its own times. Each one ran from the start, or the click, to the finished picture. */
 export const FIRST_RUNS = [
@@ -30,7 +30,7 @@ export interface Proof {
 export function proofOf(notes: Note[]): Proof {
   const renders = notes.flatMap((n) => (n.kind === "render" ? [n.data] : [])), answers = notes.flatMap((n) => (n.kind === "answer" ? [n.data] : []));
   const times = [...FIRST_RUNS.map((r) => r.ms), ...renders.flatMap((r) => (r.ok && r.ms !== null ? [r.ms] : []))].sort((a, b) => a - b), mid = times.length / 2;
-  const ends = answers.filter((a) => a.end), asked = answers.filter((a) => a.right !== null), predicted = answers.filter((a) => a.guess === "likely");
+  const ends = answers.filter((a) => a.end), asked = answers.filter((a) => a.own && a.right !== null), predicted = answers.filter((a) => a.guess === "likely");
   return {
     done: FIRST_RUNS.length + renders.filter((r) => r.ok).length, failed: FIRST_FAILED + renders.filter((r) => !r.ok).length,
     timed: times.length, medianMs: Number.isInteger(mid) ? (times[mid - 1]! + times[mid]!) / 2 : times[Math.floor(mid)]!, slowestMs: times.at(-1)!,

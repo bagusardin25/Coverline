@@ -1,5 +1,5 @@
 import type { CoverageLine, Fit, FittingStep, Garment, Guess, LimbPart, Measurement, PublicMember, Verdict, Verdicts } from "./types";
-import { limbVerdict, overall } from "./verdict";
+import { limbVerdict, neckLine, overall } from "./verdict";
 
 const LIMBS = ["arm", "leg", "neck"] as const satisfies LimbPart[];
 /** From here on, a limb counts as covered all the way. */
@@ -39,6 +39,12 @@ function curve(seen: { covers: number; read: number }[]): Curve {
   };
 }
 
+/** Their line, lowered to where their own headscarf takes over. The highest edge seen counts, so a slipped scarf isn't trusted too far. */
+export function lineFor(line: CoverageLine, worn: Worn[]): CoverageLine {
+  const edges = worn.flatMap((w) => w.reading?.scarfFrom ?? []);
+  return edges.length ? { ...line, neck: neckLine(line, Math.max(...edges)) } : line;
+}
+
 /** The store as it would look on this person, going by what they've tried on. */
 export function onThisPerson(catalog: Garment[], worn: Worn[]): { catalog: Garment[]; sure: Record<LimbPart, boolean> } {
   const find = (id: string | null) => catalog.find((g) => g.id === id);
@@ -71,10 +77,11 @@ export function outfitsFor(catalog: Garment[], steps: FittingStep[], line: Cover
 }
 
 /** Answers for one outfit at a time. null when there's nothing to go on. */
-export function fitter(catalog: Garment[], steps: FittingStep[], line: CoverageLine): ((dressId: string, layerId: string | null) => Option) | null {
+export function fitter(catalog: Garment[], steps: FittingStep[], asked: CoverageLine): ((dressId: string, layerId: string | null) => Option) | null {
   const good = steps.filter((s) => s.reading && s.verdicts.hair !== "short" && LIMBS.some((p) => s.reading![p] !== null));
   if (!good.length) return null;
-  const { catalog: theirs, sure } = onThisPerson(catalog, good.map((s) => ({ garmentId: s.render.garmentId, layerId: s.render.layerId, reading: s.reading! })));
+  const worn = good.map((s) => ({ garmentId: s.render.garmentId, layerId: s.render.layerId, reading: s.reading! }));
+  const { catalog: theirs, sure } = onThisPerson(catalog, worn), line = lineFor(asked, worn);
   const hairSure = !line.hair || good.some((s) => s.verdicts.hair === "covered");
 
   return (dressId, layerId) => {

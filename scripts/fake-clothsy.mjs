@@ -2,11 +2,16 @@
  * Stands in for Clothsy's API while the live screens are being worked on, so testing them costs no credits.
  * It follows the public docs, waits a few seconds, then hands back the person's own photo as the "result".
  * A long-sleeved garment comes back as the model in long sleeves, so the fix has something new to measure.
+ * The model with a headscarf gets the pictures Clothsy really made of her, so her neckline is the real one.
  * Loaded only by `npm run dev:fake`. Nothing in the app imports it.
  */
 import { readFileSync } from "node:fs";
 
-const LONG = readFileSync(new URL("../public/models/hana.jpg", import.meta.url));
+const file = (path) => readFileSync(new URL(`../public/${path}`, import.meta.url));
+const LONG = file("models/hana.jpg"), MIDI = file("real/sena-midi.jpg"), JACKET = file("real/sena-midi-jacket.jpg");
+const same = (a, b) => !!a && Buffer.from(a).equals(b);
+/** What the try-on should look like, given who is in the picture. */
+const result = (title, under) => (same(under, MIDI) && /jacket/i.test(title) ? JACKET : /^long-sleeve/i.test(title) ? LONG : same(under, LONG) ? MIDI : under);
 const HOST = "api.clothsyai.fabricvton.com", real = globalThis.fetch;
 const uploads = new Map(), jobs = new Map();
 let credits = 20, n = 0, last = "";
@@ -31,7 +36,7 @@ globalThis.fetch = async (input, init = {}) => {
       const under = body.personImageUrl ? jobs.get(body.personImageUrl.split("/").at(-1))?.picture : uploads.get(body.personImageId);
       // The id carries its start time, so a second server with its own copy of this file can follow the same try-on.
       last = `job-${Date.now()}-${++n}`;
-      jobs.set(last, { id: last, key, at: Date.now(), picture: /^long-sleeve/i.test(body.title ?? "") ? LONG : under });
+      jobs.set(last, { id: last, key, at: Date.now(), picture: result(body.title ?? "", under) });
       console.log(`[fake clothsy] try-on ${n}: ${body.title}`);
     }
     const j = known ?? jobs.get(last);

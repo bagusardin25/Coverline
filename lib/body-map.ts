@@ -80,7 +80,7 @@ export function mapBody(pose: Landmark[], maps: { arms: ClassAt; legs: ClassAt; 
     },
     // From a low neckline up to the chin, so 1 is at the top here.
     neck: nose.visibility < SURE ? null : limb([low, mid(low, chin), chin], maps.head, shoulders * 0.42, reading.neck),
-    reading: { arm: reading.arm, leg: reading.leg, neck: reading.neck, hairVisible: reading.hairVisible },
+    reading: { arm: reading.arm, leg: reading.leg, neck: reading.neck, hairVisible: reading.hairVisible, scarfFrom: reading.scarfFrom },
   };
 }
 

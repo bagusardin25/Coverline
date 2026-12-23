@@ -2,9 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { apiFor, isLive } from "@/lib/api";
-import { asset, isSlow } from "@/lib/device";
+import { asset, canCheck, isSlow } from "@/lib/device";
 import { ApiError } from "@/lib/errors";
 import { runFitting, sleep, type FittingEvent } from "@/lib/fitting";
 import { setMyId, myId } from "@/lib/mine";
@@ -15,13 +15,12 @@ import type { CoverageLine, FittingStep, LimbPart, Measurement, Member, ModelId,
 import { garment } from "@/mocks/catalog";
 import { MODELS } from "@/mocks/people";
 import { simulateMeasurement } from "@/mocks/simulate";
-import { Cast } from "./Cast";
 import { cut } from "./Collection";
 import { DeleteMine, Fitting, type Picture } from "./Fitting";
 import { LineControls } from "./LineControls";
 import { Figure3D, Stage3D } from "./Stage3D";
 import { TryOnPhoto } from "./TryOnPhoto";
-import { SimulatedTag } from "./ui";
+import { CopyButton, DressPicture, SimulatedTag } from "./ui";
 
 const SIZES: Size[] = ["XS", "S", "M", "L", "XL", "XXL"];
 const STEPS = ["About you", "Your photo", "Coverage", "Your fitting"];
@@ -60,7 +59,11 @@ export function JoinFlow({ token }: { token: string }) {
   const [before, setBefore] = useState<{ url: string; name: string } | null>(null);
   const opened = useRef<string[]>([]);
   /** The photo you're about to use, with your lines on it. Found before anything is sent, so an unusable photo costs no credit. */
-  const [outline, setOutline] = useState<{ url: string; map: BodyMap | null; state: "looking" | "ready" | "failed"; generated?: boolean } | null>(null);
+  const [outline, setOutline] = useState<{ url: string; map: BodyMap | null; state: "looking" | "ready" | "failed" | "broken"; generated?: boolean } | null>(null);
+  /** Goes up when they ask us to look for their outline again. */
+  const [look, setLook] = useState(0);
+  /** True when this browser can't run the check. Found before anything is sent or spent. */
+  const [blind, setBlind] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const abort = useRef<AbortController | null>(null);
   /** The first try-on, made while they set their lines. It needs their photo, not their answers. */
@@ -74,6 +77,7 @@ export function JoinFlow({ token }: { token: string }) {
 
   useEffect(() => {
     let current = true;
+    if (isLive(token)) setBlind(!canCheck());
     const urls = opened.current, from = apiFor(token), id = myId(token);
     // Whoever has been here before gets their own answers and result back.
     const mine = id ? from.getMember(id).catch((e: unknown) => { if (e instanceof ApiError && e.code === "NOT_FOUND") setMyId(token, null); return null; }) : null;
@@ -89,6 +93,8 @@ export function JoinFlow({ token }: { token: string }) {
       if (own && !photo) {
         // After a reload we no longer have their photo. Their first try-on shows the same body, and otherwise a drawing does.
         const seen = steps[0] && pictures[steps[0].render.id];
+        await (await import("@/lib/measure")).loadModels();
+        if (!current) return;
         setOutline(seen?.map ? { ...seen, state: "ready", generated: true } : { url: "", map: null, state: "failed" });
         return begin();
       }
@@ -102,9 +108,9 @@ export function JoinFlow({ token }: { token: string }) {
       if (map && (map.limbs.armL || map.limbs.armR) && (map.limbs.legL || map.limbs.legR)) { setOutline({ url, map, state: "ready" }); return begin(); }
       setPhotoError("We couldn't see one person from head to feet in this photo. Stand a little further back and try another one.");
       go(1);
-    })().catch(() => { if (current) setOutline({ url: "", map: null, state: "failed" }); });
+    })().catch((e: unknown) => { console.warn("The check didn't start:", e); if (current) setOutline({ url: "", map: null, state: "broken" }); });
     return () => { current = false; };
-  }, [live, step]);
+  }, [live, step, look]);
   // The check needs about 26 MB of models. Fetching them while people fill in their details means nobody waits for it later.
   useEffect(() => { if (live && step >= 1 && !isSlow()) void import("@/lib/measure").then((m) => m.loadModels()).catch(() => {}); }, [live, step]);
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
@@ -133,13 +139,18 @@ export function JoinFlow({ token }: { token: string }) {
         const url = URL.createObjectURL(file);
         opened.current.push(url);
         setPictures((all) => ({ ...all, [render.id]: { url, map: null } }));
-        if (isSlow()) continue;
+        if (isSlow() || !canCheck()) continue;
         const { map } = await (await import("@/lib/measure")).readPicture(file);
         setPictures((all) => ({ ...all, [render.id]: { url, map } }));
       } catch { setPicturesFailed(true); }
     }
   }
 
+  if (blind && step < 3 && party) return (
+    <Notice title="Please open this in another browser" text="We check the picture on your own device, and this browser has the part that needs (WebGL) switched off. Chrome and Safari usually work. Nothing has been sent, and no try-on was used.">
+      <CopyButton text={window.location.href} className="btn btn-primary mt-6">Copy my invite link</CopyButton>
+    </Notice>
+  );
   if (missing) return <Notice title="This invite didn't open" text={missing} />;
   if (deleted) return <Notice title="Everything is deleted" text="Your name, size, line and previews are gone from this party." />;
   if (!party) return <p role="status" className="mx-auto max-w-[560px] px-5 py-16 text-lg text-ink-soft">Opening your invite…</p>;
@@ -314,7 +325,7 @@ export function JoinFlow({ token }: { token: string }) {
         <div className="mt-8 grid items-start gap-x-14 gap-y-7 md:grid-cols-[minmax(0,6fr)_minmax(0,5fr)] md:grid-rows-[auto_1fr]">
           <h1 ref={heading} tabIndex={-1} className="text-[clamp(2.3rem,6vw,4.4rem)] outline-none">See the dress on you first</h1>
           <figure className="flex items-center gap-5 md:order-last md:col-start-2 md:row-span-2 md:row-start-1 md:block">
-            <span className="block w-28 shrink-0 overflow-clip bg-stage md:w-full"><Cast id={dress.id} alt={dress.title} eager sizes="(min-width: 768px) 480px, 112px" className="aspect-[3/4] size-full object-cover md:aspect-[4/5]" /></span>
+            <span className="block w-28 shrink-0 overflow-clip bg-stage md:w-full"><DressPicture garment={dress} live={live} alt={dress.title} eager sizes="(min-width: 768px) 480px, 112px" className="aspect-[3/4] size-full md:aspect-[4/5]" /></span>
             <figcaption className="md:mt-4">
               <span className="block font-display text-[1.7rem] leading-tight">{dress.name}</span>
               <span className="mt-1 block text-ink-soft">{cut(dress)}. {money(dress.price)}.</span>
@@ -389,7 +400,12 @@ export function JoinFlow({ token }: { token: string }) {
             <h1 ref={heading} tabIndex={-1} className="text-[clamp(2.3rem,6vw,4.4rem)] outline-none">How covered do you want to be?</h1>
             <p className="mt-3 text-lg text-ink-soft">Drag each line to where the fabric should reach. {line.hair && !touched ? "We start you fully covered. Move a line up if you want less. " : ""}The group only sees your lines if you share your preview.</p>
           </div>
-          {live && outline?.state !== "failed" ? (
+          {live && outline?.state === "broken" ? (
+            <div role="alert" className="flex aspect-[2/3] w-full max-w-[min(100%,48vh)] flex-col items-center justify-center gap-5 justify-self-center bg-stage p-8 text-center md:order-1 md:row-span-2">
+              <p>The part that checks your picture didn&apos;t load. No try-on was used. Check your connection and try again.</p>
+              <button type="button" className="btn btn-secondary" onClick={() => setLook((n) => n + 1)}>Try again</button>
+            </div>
+          ) : live && outline?.state !== "failed" ? (
             <div className="md:order-1 md:row-span-2">
               {!outline ? <div className="mx-auto aspect-[2/3] w-full max-w-[min(100%,48vh)] bg-stage" /> : <TryOnPhoto className="mx-auto w-full max-w-[min(100%,48vh)]" src={outline.url} alt={photo ? "Your photo with your lines on it" : "The model's photo with your lines on it"} generated={outline.generated} map={outline.map} line={line} onLineChange={setPart} busy={outline.state === "looking"} />}
               <p role="status" className="mt-3 min-h-6 text-center text-[0.95rem] text-ink-soft">{outline?.state !== "ready" ? "Finding your outline on your phone." : ahead === "working" ? `Clothsy AI is already putting ${dress.name} on you. Take your time.` : ahead === "ready" ? "Your try-on is ready. Set your lines, then have a look." : ""}</p>
@@ -401,7 +417,8 @@ export function JoinFlow({ token }: { token: string }) {
           </Stage3D>
           )}
           <div className="md:order-3">
-            <LineControls line={line} parts={scarf ? ["arm", "leg"] : ["arm", "leg", "neck"]} onChange={setPart} />
+            <LineControls line={line} parts={scarf && !live ? ["arm", "leg"] : ["arm", "leg", "neck"]} onChange={setPart} />
+            {line.hair ? <p className="mt-2 text-[0.95rem] text-ink-soft">Your headscarf counts as cover for your neck. The dress only has to reach it.</p> : null}
             {scarf || photo ? (
               <label className="mt-4 flex gap-3 border border-control bg-white p-4">
                 <input type="checkbox" className="mt-1 size-5 shrink-0 accent-chalk" checked={line.hair} onChange={(e) => setHair(e.target.checked)} />
@@ -409,7 +426,7 @@ export function JoinFlow({ token }: { token: string }) {
               </label>
             ) : null}
             <div className="mt-7 flex flex-wrap gap-3">
-              <button type="button" className="btn btn-primary" onClick={() => void start()}>See {dress.name} on me</button>
+              <button type="button" className="btn btn-primary" disabled={live && (!outline || outline.state === "looking" || outline.state === "broken")} onClick={() => void start()}>{live && (!outline || outline.state === "looking") ? "Finding your outline…" : `See ${dress.name} on me`}</button>
               <button type="button" className="btn btn-secondary" onClick={() => go(1)}>Back</button>
             </div>
           </div>
@@ -420,7 +437,7 @@ export function JoinFlow({ token }: { token: string }) {
         <Fitting
           heading={heading} model={figure} line={line} steps={steps} event={event} finished={finished} failure={failure}
           viewed={viewed} setViewed={setViewed} sharing={sharing} counted={counted} token={token} startDress={dress.id}
-          live={live} pictures={pictures} picturesFailed={picturesFailed} before={before}
+          live={live} own={own} pictures={pictures} picturesFailed={picturesFailed} before={before}
           onShare={(v) => void share({ sharePreview: v })} onCount={(v) => void share({ shareFit: v })}
           onRetry={() => (["PERSON_PHOTO_REJECTED", "PHOTO_EXPIRED"].includes(failure?.code ?? "") ? go(1) : void start())}
           onDelete={member ? remove : null} onChangePhoto={() => go(1)}
@@ -431,12 +448,12 @@ export function JoinFlow({ token }: { token: string }) {
   );
 }
 
-function Notice({ title, text }: { title: string; text: string }) {
+function Notice({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
   return (
     <div className="mx-auto max-w-[640px] px-5 py-20 sm:px-8">
       <h1 className="text-4xl">{title}</h1>
       <p className="mt-4 text-lg text-ink-soft">{text}</p>
-      <Link href="/p/demo" className="btn btn-secondary mt-6">Open the demo party</Link>
+      <div className="flex flex-wrap items-center gap-3">{children}<Link href="/p/demo" className="btn btn-secondary mt-6">Open the demo party</Link></div>
     </div>
   );
 }

@@ -420,6 +420,18 @@ describe("what we measure", () => {
     expect(await svc.proof()).toMatchObject({ done: FIRST_RUNS.length + 2, timed: FIRST_RUNS.length + 1, failed: FIRST_FAILED });
   });
 
+  it("only lets the person in the picture say whether we got it right", async () => {
+    const { store, svc, settle } = setup({ borrowed: async () => [createHash("sha256").update(photo(1).bytes).digest("hex")] });
+    const { token } = await party(svc), { member, secret } = await svc.join(token, person({ ownPhoto: false, consent: false }));
+    await svc.uploadPhoto(member.id, secret, photo(1));
+    const r = await settle(await svc.startRender(member.id, secret, { garmentId: "sena-midi" }), secret);
+    await svc.saveCheck(r.id, secret, ALL);
+    await expect(svc.rate(r.id, secret, true)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    // An answer from before we kept them apart doesn't count either.
+    await store.putNote({ id: "a-old", kind: "answer", at: 1, data: { overall: "short", guess: null, step: 0, end: true, right: true } });
+    expect(await svc.proof()).toMatchObject({ asked: 0, right: 0, answers: 2 });
+  });
+
   it("doesn't count a picture that was made before we kept notes", async () => {
     const { fake, store, svc, join, settle } = setup();
     const { token } = await party(svc), a = await join(token, 1), b = await join(token, 1);

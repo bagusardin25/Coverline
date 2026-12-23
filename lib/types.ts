@@ -23,6 +23,8 @@ export interface Measurement {
   leg: number | null;
   neck: number | null;
   hairVisible: boolean | null;
+  /** Where something of their own, like a headscarf, covers the neck again above the skin. Empty when nothing does. */
+  scarfFrom?: number | null;
 }
 
 export type Silhouette = "aline" | "column" | "wrap";

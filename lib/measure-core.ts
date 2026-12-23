@@ -63,6 +63,22 @@ export function neckCoveredTo(low: Pt, chin: Pt, classAt: ClassAt): number | nul
   return seen > STEPS * 0.3 ? 1 : null;
 }
 
+/** Cloth has to go on for a tenth of the neck before it counts as a scarf, so a necklace or a collar button doesn't. */
+const SCARF_RUN = STEPS / 10;
+
+/** Where cloth covers the neck again above the first skin: the lower edge of a headscarf. null when the skin goes on to the chin. */
+export function scarfStart(low: Pt, chin: Pt, classAt: ClassAt): number | null {
+  const open = neckCoveredTo(low, chin, classAt);
+  if (open === null || open === 1) return null;
+  let run = 0;
+  for (let i = Math.round(open * STEPS); i <= STEPS; i++) {
+    const p = mix(low, chin, i / STEPS), cls = classAt(p.x, p.y);
+    run = cls === CLASS.clothes || cls === CLASS.other ? run + 1 : 0;
+    if (run === SCARF_RUN) return (i - SCARF_RUN + 1) / STEPS;
+  }
+  return null;
+}
+
 /** The side that shows more decides. One unreadable side is fine, two are not. */
 export function worst(left: number | null, right: number | null): number | null {
   if (left === null) return right;
@@ -93,7 +109,8 @@ export function readBody(pose: Landmark[], maps: { arms: ClassAt; legs: ClassAt;
   const neckBase = mix(at(JOINT.shoulderL), at(JOINT.shoulderR), 0.5), hips = mix(at(JOINT.hipL), at(JOINT.hipR), 0.5);
   const face = mouth.y - nose.y;
   const chin = { x: mouth.x, y: mouth.y + face * 1.5 };
-  const neck = nose.visibility < SURE ? null : neckCoveredTo(mix(neckBase, hips, 0.28), chin, maps.head);
+  const low = mix(neckBase, hips, 0.28), seen = nose.visibility >= SURE;
+  const neck = seen ? neckCoveredTo(low, chin, maps.head) : null, scarfFrom = seen ? scarfStart(low, chin, maps.head) : null;
 
   // Hair is looked for in a box around the face, a bit above and beside it.
   let hair = 0, head = 0;
@@ -103,5 +120,5 @@ export function readBody(pose: Landmark[], maps: { arms: ClassAt; legs: ClassAt;
     if (c !== CLASS.background) { head++; if (c === CLASS.hair) hair++; }
   }
   const hairShare = head > 60 ? hair / head : null;
-  return { arm: worst(armL, armR), leg: worst(legL, legR), neck, hairVisible: hairShare === null ? null : hairShare > 0.08, hairShare, sides: { armL, armR, legL, legR } };
+  return { arm: worst(armL, armR), leg: worst(legL, legR), neck, scarfFrom, hairVisible: hairShare === null ? null : hairShare > 0.08, hairShare, sides: { armL, armR, legL, legR } };
 }
