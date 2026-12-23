@@ -63,7 +63,7 @@ export function CurtainScene() {
             <h2 id="private" className="max-w-[13em] text-[clamp(2.4rem,5.6vw,5.6rem)]">Your party sees the answer, not your photo</h2>
           </div>
           <div ref={second} className="col-start-1 row-start-1 grid max-w-[68rem] gap-x-12 gap-y-4 self-end text-lg md:grid-cols-2 md:text-xl">
-            <p>The group sees whether your outfit works. Your picture stays off the board unless you choose to share it.</p>
+            <p>The group sees which cut you end up in and whether it works. Your picture stays off the board unless you choose to share it.</p>
             <p>You set the line, and nobody is asked to explain theirs. Coverline never calls an outfit modest or immodest. It only checks the outfit against the line you set.</p>
           </div>
         </div>

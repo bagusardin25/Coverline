@@ -1,13 +1,12 @@
 "use client";
 
-import { useId, useRef, type PointerEvent } from "react";
+import { useId, useRef, useState, type PointerEvent } from "react";
 import {
   HAND, LEG_PATH, SHOE_PATH, SHOULDER, STRAPS, TORSO_PATH, TROUSER, armNormal, armPath, armPoint, armT, clamp01,
   dressPath, foldPaths, legT, legY, neckT, neckY,
 } from "@/lib/figure";
 import type { CoverageLine, Garment, LimbPart, ModelId, Verdict, Verdicts } from "@/lib/types";
 import { MODELS } from "@/mocks/people";
-import { useTween } from "./useTween";
 
 const LINE_COLOUR: Record<Verdict | "setting", string> = {
   setting: "var(--color-chalk)",
@@ -16,6 +15,8 @@ const LINE_COLOUR: Record<Verdict | "setting", string> = {
   short: "var(--color-short)",
   cant_tell: "var(--color-unknown)",
 };
+
+const mirror = "translate(200 0) scale(-1 1)";
 
 interface Props {
   model: ModelId;
@@ -38,11 +39,12 @@ export function Croquis({ model, dress, layer, line, verdicts, onLineChange, gar
   const svg = useRef<SVGSVGElement>(null);
   const look = MODELS[model];
   // Without a dress the person wears plain everyday clothes: a top and long trousers.
-  const target = dress?.covers ?? (look.headscarf ? { arm: 1, leg: 0.16, neck: 0.8 } : { arm: 0.34, leg: 0.1, neck: 0.42 });
-  const shown = useTween({ arm: target.arm, leg: target.leg, neck: target.neck, layer: layer ? 1 : 0 });
-  const sleeve = Math.max(shown.arm, layer ? shown.layer * layer.covers.arm : 0);
-  const shape = { arm: shown.arm, leg: shown.leg, neck: shown.neck, silhouette: dress?.silhouette ?? "column" } as const;
-  const colour = dress?.colour ?? "#A9B5AC";
+  const own = look.headscarf ? { arm: 1, leg: 0.16, neck: 0.8 } : { arm: 0.34, leg: 0.1, neck: 0.42 };
+  const shown = dress?.covers ?? own;
+  const sleeve = Math.max(shown.arm, layer?.covers.arm ?? 0);
+  const key = `${dress?.id ?? "own"}+${layer?.id ?? ""}`;
+  const [wearing, setWearing] = useState({ key, dress: dress ?? null, layer: layer ?? null }), [before, setBefore] = useState<typeof wearing | null>(null);
+  if (wearing.key !== key) { setBefore(garmentOnly ? null : wearing); setWearing({ key, dress: dress ?? null, layer: layer ?? null }); }
   const scarf = look.headscarf;
   const neckCovered = scarf ? 1 : shown.neck;
 
@@ -68,7 +70,6 @@ export function Croquis({ model, dress, layer, line, verdicts, onLineChange, gar
   });
 
   const armLine = line ? { p: armPoint(line.arm), n: armNormal(line.arm) } : null;
-  const mirror = "translate(200 0) scale(-1 1)";
 
   if (curtain) {
     return (
@@ -107,11 +108,6 @@ export function Croquis({ model, dress, layer, line, verdicts, onLineChange, gar
             ))}
           </g>
           <g fill="#2A2F2C"><path d={SHOE_PATH} /><path d={SHOE_PATH} transform={mirror} /></g>
-          {dress ? null : (
-            <g fill="#66736B" stroke="#66736B" strokeWidth="6" strokeLinejoin="round">
-              <path d={TROUSER} /><path d={TROUSER} transform={mirror} />
-            </g>
-          )}
           {line && shows("leg", shown.leg) ? (
             <rect x="60" width="80" y={legY(shown.leg)} height={legY(line.leg) - legY(shown.leg)} fill={hatch("leg")} clipPath={`url(#${uid}l)`} />
           ) : null}
@@ -124,34 +120,9 @@ export function Croquis({ model, dress, layer, line, verdicts, onLineChange, gar
         </g>
       )}
 
-      <g strokeLinejoin="round" strokeLinecap="round">
-        {shape.arm < 0.04 ? <path d={STRAPS} stroke={colour} strokeWidth="2.4" fill="none" /> : null}
-        <path d={dressPath(shape)} fill={colour} />
-        {shape.arm >= 0.04
-          ? [undefined, mirror].map((t, i) => (
-              <g key={i} transform={t} fill={colour}>
-                <path d={armPath(0.02, shape.arm, 1.4, 2.8)} />
-                <path d={SHOULDER} />
-              </g>
-            ))
-          : null}
-        <g fill="none" stroke="#000" strokeOpacity="0.2" strokeWidth="1.1">
-          <path d={foldPaths(shape)} />
-          {shape.arm >= 0.04 ? <path d="M70.8 122C70.6 114 71.4 107 74 100M129.2 122C129.4 114 128.6 107 126 100" /> : null}
-          {shape.silhouette === "wrap" ? <path d={`M99 ${neckY(shape.neck)}C108 130 118 146 122 158M78 158C92 162 108 162 122 158M122 158C112 200 104 260 100 ${legY(shape.leg) + 4}`} /> : <path d="M78 158C92 161 108 161 122 158" />}
-        </g>
-      </g>
-
-      {layer && shown.layer > 0.01 ? (
-        <g opacity={shown.layer} fill={layer.colour} stroke="#8B8674" strokeWidth="0.9" strokeLinejoin="round">
-          {[undefined, mirror].map((t, i) => (
-            <g key={i} transform={t}>
-              <path d={armPath(-0.03, layer.covers.arm, 3, 4)} />
-              <path d="M84 86C76 87.6 69 89.4 63.4 92.4C62 104 68 116 69 126C70 150 68 172 66 196C74 199 82 199 88 197C89 160 90 118 84 86Z" />
-            </g>
-          ))}
-        </g>
-      ) : null}
+      <Clothes dress={dress ?? null} layer={layer ?? null} own={own} />
+      {/* The dress before this one lies on top and fades, so a change never shows more of the body than either dress does. */}
+      {before ? <g key={before.key} className="takeoff"><Clothes dress={before.dress} layer={before.layer} own={own} /></g> : null}
 
       {garmentOnly ? null : scarf ? (
         <g>
@@ -194,6 +165,43 @@ export function Croquis({ model, dress, layer, line, verdicts, onLineChange, gar
         </g>
       ) : null}
     </svg>
+  );
+}
+
+/** One whole outfit. Without a dress it's their own top and trousers. */
+function Clothes({ dress, layer, own }: { dress: Garment | null; layer: Garment | null; own: Garment["covers"] }) {
+  const shape = { ...(dress?.covers ?? own), silhouette: dress?.silhouette ?? "column" } as const, colour = dress?.colour ?? "#A9B5AC";
+  return (
+    <>
+      {dress ? null : <g fill="#66736B" stroke="#66736B" strokeWidth="6" strokeLinejoin="round"><path d={TROUSER} /><path d={TROUSER} transform={mirror} /></g>}
+      <g strokeLinejoin="round" strokeLinecap="round">
+        {shape.arm < 0.04 ? <path d={STRAPS} stroke={colour} strokeWidth="2.4" fill="none" /> : null}
+        <path d={dressPath(shape)} fill={colour} />
+        {shape.arm >= 0.04
+          ? [undefined, mirror].map((t, i) => (
+              <g key={i} transform={t} fill={colour}>
+                <path d={armPath(0.02, shape.arm, 1.4, 2.8)} />
+                <path d={SHOULDER} />
+              </g>
+            ))
+          : null}
+        <g fill="none" stroke="#000" strokeOpacity="0.2" strokeWidth="1.1">
+          <path d={foldPaths(shape)} />
+          {shape.arm >= 0.04 ? <path d="M70.8 122C70.6 114 71.4 107 74 100M129.2 122C129.4 114 128.6 107 126 100" /> : null}
+          {shape.silhouette === "wrap" ? <path d={`M99 ${neckY(shape.neck)}C108 130 118 146 122 158M78 158C92 162 108 162 122 158M122 158C112 200 104 260 100 ${legY(shape.leg) + 4}`} /> : <path d="M78 158C92 161 108 161 122 158" />}
+        </g>
+      </g>
+      {layer ? (
+        <g fill={layer.colour} stroke="#8B8674" strokeWidth="0.9" strokeLinejoin="round">
+          {[undefined, mirror].map((t, i) => (
+            <g key={i} transform={t}>
+              <path d={armPath(-0.03, layer.covers.arm, 3, 4)} />
+              <path d="M84 86C76 87.6 69 89.4 63.4 92.4C62 104 68 116 69 126C70 150 68 172 66 196C74 199 82 199 88 197C89 160 90 118 84 86Z" />
+            </g>
+          ))}
+        </g>
+      ) : null}
+    </>
   );
 }
 

@@ -2,9 +2,9 @@ import postgres from "postgres";
 import type { CheckRec, Image, MemberRec, PartyRec, RenderRec, Store } from "./store";
 
 const PARTY = ["id", "tokenHash", "title", "garmentId", "createdAt", "tryons"] as const satisfies (keyof PartyRec)[];
-const MEMBER = ["id", "partyId", "secretHash", "name", "size", "model", "line", "sharePreview", "consentAt", "consentVersion", "createdAt", "photo"] as const satisfies (keyof MemberRec)[];
+const MEMBER = ["id", "partyId", "secretHash", "name", "size", "model", "line", "sharePreview", "shareFit", "consentAt", "consentVersion", "createdAt", "photo"] as const satisfies (keyof MemberRec)[];
 const RENDER = ["id", "memberId", "step", "garmentId", "layerId", "parentId", "key", "status", "clothsyId", "attempts", "createdAt", "startedAt", "polledAt", "finishedAt", "seenAt", "resultUrl", "message"] as const satisfies (keyof RenderRec)[];
-const CHECK = ["renderId", "memberId", "step", "verdicts", "next"] as const satisfies (keyof CheckRec)[];
+const CHECK = ["renderId", "memberId", "step", "verdicts", "next", "reading"] as const satisfies (keyof CheckRec)[];
 
 const LOCAL = ["localhost", "127.0.0.1", "[::1]"];
 export const isLocal = (url: string) => LOCAL.includes(new URL(url).hostname);
@@ -50,10 +50,11 @@ export class PostgresStore implements Store {
     const { sql } = this;
     await sql`insert into coverline.members ${sql({ ...m, line: sql.json({ ...m.line }), photo: m.photo && sql.json(m.photo) }, ...MEMBER)}`;
   }
-  async updateMember(id: string, change: Partial<Pick<MemberRec, "photo" | "sharePreview">>) {
+  async updateMember(id: string, change: Partial<Pick<MemberRec, "photo" | "sharePreview" | "shareFit">>) {
     const { sql } = this;
     if (change.photo !== undefined) await sql`update coverline.members set photo = ${change.photo && sql.json(change.photo)} where id = ${id}`;
     if (change.sharePreview !== undefined) await sql`update coverline.members set share_preview = ${change.sharePreview} where id = ${id}`;
+    if (change.shareFit !== undefined) await sql`update coverline.members set share_fit = ${change.shareFit} where id = ${id}`;
   }
   async removeMember(id: string) { const { sql } = this; await sql`delete from coverline.members where id = ${id}`; }
 
@@ -72,8 +73,8 @@ export class PostgresStore implements Store {
 
   async checksOf(memberId: string) { const { sql } = this; return [...(await sql<CheckRec[]>`select ${sql(CHECK)} from coverline.checks where member_id = ${memberId} order by step`)]; }
   async putCheck(c: CheckRec) {
-    const { sql } = this, verdicts = sql.json({ ...c.verdicts }), next = sql.json({ ...c.next });
-    await unlessGone(sql`insert into coverline.checks ${sql({ ...c, verdicts, next }, ...CHECK)} on conflict (render_id) do update set step = ${c.step}, verdicts = ${verdicts}, next = ${next}`);
+    const { sql } = this, verdicts = sql.json({ ...c.verdicts }), next = sql.json({ ...c.next }), reading = c.reading && sql.json({ ...c.reading });
+    await unlessGone(sql`insert into coverline.checks ${sql({ ...c, verdicts, next, reading }, ...CHECK)} on conflict (render_id) do update set step = ${c.step}, verdicts = ${verdicts}, next = ${next}, reading = ${reading}`);
   }
   async clearChecks(memberId: string) { const { sql } = this; await sql`delete from coverline.checks where member_id = ${memberId}`; }
 

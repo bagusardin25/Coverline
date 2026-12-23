@@ -15,9 +15,9 @@ function assetVersion() {
 
 const config: NextConfig = {
   reactStrictMode: true,
-  // The server reads product photos from `public`. The film, 3D and models are only for browsers, so its functions leave them behind and start faster.
-  outputFileTracingIncludes: { "/api/**": ["./public/garments/**"] },
-  outputFileTracingExcludes: { "/api/**": ["film", "figure", "vendor", "models"].map((dir) => `./public/${dir}/**`) },
+  // The server reads product photos from `public`, and the model photos to recognise a borrowed one. The film and 3D are only for browsers, so its functions leave them behind and start faster.
+  outputFileTracingIncludes: { "/api/**": ["./public/garments/**", "./public/models/**"] },
+  outputFileTracingExcludes: { "/api/**": ["film", "figure", "vendor"].map((dir) => `./public/${dir}/**`) },
   env: { NEXT_PUBLIC_ASSETS: assetVersion() },
   // Files under `public` are checked again on every visit unless we say otherwise. With a version in the address they never change.
   headers: async () => ["/film/:path*", "/figure/:path*"].map((source) => ({

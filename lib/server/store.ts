@@ -1,4 +1,4 @@
-import type { CoverageLine, ModelId, NextStep, RenderStatus, Size, Verdicts } from "@/lib/types";
+import type { CoverageLine, Measurement, ModelId, NextStep, RenderStatus, Size, Verdicts } from "@/lib/types";
 
 export interface PartyRec {
   id: string; tokenHash: string; title: string; garmentId: string; createdAt: number;
@@ -8,7 +8,8 @@ export interface PartyRec {
 
 export interface MemberRec {
   id: string; partyId: string; secretHash: string; name: string; size: Size; model: ModelId; line: CoverageLine;
-  sharePreview: boolean; consentAt: number; consentVersion: string; createdAt: number;
+  sharePreview: boolean; shareFit: boolean; /** null when they borrowed one of our models, so there was nothing to agree to. */
+  consentAt: number | null; consentVersion: string; createdAt: number;
   /** The photo itself is never stored here, only its hash and Clothsy's 24-hour id. */
   photo: { hash: string; imageId: string; expiresAt: number } | null;
 }
@@ -22,7 +23,7 @@ export interface RenderRec {
   resultUrl: string | null; message: string | null;
 }
 
-export interface CheckRec { renderId: string; memberId: string; step: number; verdicts: Verdicts; next: NextStep }
+export interface CheckRec { renderId: string; memberId: string; step: number; verdicts: Verdicts; next: NextStep; reading: Measurement | null }
 export interface Image { bytes: Uint8Array; type: string }
 
 /** Storage the fitting service needs. Memory for now, Postgres in stage 2. */
@@ -36,7 +37,7 @@ export interface Store {
   member(id: string): Promise<MemberRec | null>;
   addMember(m: MemberRec): Promise<void>;
   /** Changes one person. Does nothing once they've deleted themselves, so a late write can't bring them back. */
-  updateMember(id: string, change: Partial<Pick<MemberRec, "photo" | "sharePreview">>): Promise<void>;
+  updateMember(id: string, change: Partial<Pick<MemberRec, "photo" | "sharePreview" | "shareFit">>): Promise<void>;
   /** Removes the member with every render, check and image. */
   removeMember(id: string): Promise<void>;
   render(id: string): Promise<RenderRec | null>;

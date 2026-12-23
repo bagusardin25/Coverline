@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { CoverlineApi } from "@/lib/api";
 import { runFitting } from "@/lib/fitting";
@@ -8,11 +9,11 @@ import { emptyDb, newStore, onPostgres } from "./db";
 import { FakeClothsy, RESULT_BYTES } from "./fake-clothsy";
 
 const LINE: CoverageLine = { arm: 1, leg: 1, neck: 0.4, hair: false };
-const person = (over: Partial<JoinInput> = {}): JoinInput => ({ name: "Sari", size: "M", model: "maya", line: LINE, sharePreview: false, consent: true, ...over });
+const person = (over: Partial<JoinInput> = {}): JoinInput => ({ name: "Sari", size: "M", model: "maya", line: LINE, sharePreview: false, ownPhoto: true, consent: true, ...over });
 const photo = (n = 1) => ({ bytes: new Uint8Array([0xff, 0xd8, n]), type: "image/jpeg" });
 const ALL: Measurement = { arm: 1, leg: 1, neck: 1, hairVisible: false };
 
-function setup(over: { creditReserve?: number } = {}) {
+function setup(over: { creditReserve?: number; borrowed?: () => Promise<string[]> } = {}) {
   const fake = new FakeClothsy(), store = newStore();
   const svc = new FittingService({
     store, clothsy: fake.client(), catalog: CATALOG, now: () => fake.now, fetch: fake.fetch as typeof fetch,
@@ -284,6 +285,26 @@ describe("privacy", () => {
     expect((await svc.getParty(token)).members).toHaveLength(0);
   });
 
+  it("asks nothing of someone who borrows a model, and refuses any other photo from them", async () => {
+    const { fake, svc } = setup({ borrowed: async () => [createHash("sha256").update(photo(1).bytes).digest("hex")] });
+    const { token } = await party(svc), { member, secret } = await svc.join(token, person({ ownPhoto: false, consent: false }));
+    expect(member.ownPhoto).toBe(false);
+    await expect(svc.uploadPhoto(member.id, secret, photo(2))).rejects.toMatchObject({ code: "CONSENT_REQUIRED" });
+    expect(fake.jobs).toHaveLength(0);
+    await svc.uploadPhoto(member.id, secret, photo(1));
+  });
+
+  it("lets someone come back to their own result, and nobody else", async () => {
+    const { svc, join, settle } = setup();
+    const { token } = await party(svc), me = await join(token, 1), other = await join(token, 2);
+    const r = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret);
+    await svc.saveCheck(r.id, me.secret, { ...ALL, arm: 0.3 });
+    expect(await svc.mine(me.id, me.secret)).toMatchObject({ id: me.id, line: LINE, steps: [{ render: { garmentId: "sena-midi" }, reading: { arm: 0.3 } }] });
+    await expect(svc.mine(me.id, other.secret)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await svc.remove(me.id, me.secret);
+    await expect(svc.mine(me.id, me.secret)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
   it("shows the group only the answer until the owner shares", async () => {
     const { svc, join, settle } = setup();
     const { token } = await party(svc), me = await join(token);
@@ -295,9 +316,24 @@ describe("privacy", () => {
     expect(JSON.stringify(hidden)).not.toContain(r.id);
     await expect(svc.getImage(r.id, { token })).rejects.toMatchObject({ code: "NOT_FOUND" });
 
-    await svc.setSharing(me.id, me.secret, true);
+    await svc.setSharing(me.id, me.secret, { sharePreview: true });
     expect((await svc.getParty(token)).members[0]).toMatchObject({ line: LINE, steps: [{ verdicts: { arm: "short" } }] });
     expect((await svc.getImage(r.id, { token })).bytes).toEqual(RESULT_BYTES);
+  });
+
+  it("counts someone in the group's choice only when they say so, and never names the cut", async () => {
+    const { svc, join, settle } = setup();
+    const { token } = await party(svc), me = await join(token), fits = async () => (await svc.getParty(token)).members[0]!.fits;
+    const r = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret);
+    await svc.saveCheck(r.id, me.secret, { arm: 0.3, leg: 0.75, neck: 1, hairVisible: false });
+    expect(await fits()).toBeNull();
+
+    await svc.setSharing(me.id, me.secret, { shareFit: true });
+    expect((await fits())!.find((f) => f.family === "sena")).toEqual({ family: "sena", garmentId: null, layerId: null, guess: "likely" });
+    expect((await svc.getParty(token)).members[0]).toMatchObject({ line: null, steps: [{ verdicts: null, imageUrl: null }] });
+
+    await svc.setSharing(me.id, me.secret, { sharePreview: true });
+    expect((await fits())!.find((f) => f.family === "sena")).toMatchObject({ garmentId: "sena-long", guess: "likely" });
   });
 
   it("keeps people out of each other's fittings", async () => {

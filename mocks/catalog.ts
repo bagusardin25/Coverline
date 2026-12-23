@@ -14,6 +14,9 @@ export const CATALOG: Garment[] = [
   { id: "nila-jacket", family: "nila", name: "Nila Jacket", title: "Open-front cropped jacket with long sleeves, ivory linen", kind: "layer", colour: "#F1ECDF", colourName: "Ivory", silhouette: "column", covers: { arm: 1, leg: 0, neck: 0 }, price: 72, photo: "/garments/nila-jacket.jpg" },
 ];
 
+/** What can be tried on. A real try-on needs a product photo, so a garment without one is never offered or suggested there. */
+export const storeFor = (live: boolean) => (live ? CATALOG.filter((g) => g.photo) : CATALOG);
+
 export const DRESSES = CATALOG.filter((g) => g.kind === "dress");
 
 export function garment(id: string): Garment {

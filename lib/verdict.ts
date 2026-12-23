@@ -11,7 +11,8 @@ export const PARTS: readonly Part[] = ["arm", "leg", "neck", "hair"];
 
 export function limbVerdict(coveredTo: number | null, line: number): Verdict {
   if (coveredTo === null) return "cant_tell";
-  const gap = line - coveredTo;
+  // Rounded, or a dress that ends exactly 2% short would miss the limit by a computer's rounding error.
+  const gap = Math.round((line - coveredTo) * 1e6) / 1e6;
   if (gap <= COVERED_SLACK) return "covered";
   if (gap <= CLOSE_SLACK) return "close";
   return "short";

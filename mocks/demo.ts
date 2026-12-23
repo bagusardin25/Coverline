@@ -10,12 +10,14 @@ export function simulateSteps(memberId: string, model: ModelId, line: CoverageLi
   let garmentId = startId;
   let layerId: string | null = null;
   for (let step = 0; ; step++) {
-    const verdicts = judge(simulateMeasurement(garment(garmentId), layerId ? garment(layerId) : null, model), line);
-    const next = planNext({ catalog: CATALOG, garmentId, layerId, line, verdicts, fixes: step });
+    const reading = simulateMeasurement(garment(garmentId), layerId ? garment(layerId) : null, model), verdicts = judge(reading, line);
+    const worn = [...steps.map((s) => ({ garmentId: s.render.garmentId, layerId: s.render.layerId, reading: s.reading })), { garmentId, layerId, reading }];
+    const next = planNext({ catalog: CATALOG, garmentId, layerId, line, verdicts, fixes: step, worn });
     steps.push({
       render: { id: `${memberId}-r${step}`, memberId, step, garmentId, layerId, status: "success", source: "simulated", imageUrl: null, latencyMs: null, queuePosition: null, message: null },
       verdicts,
       next,
+      reading,
     });
     if (next.action === "swap") garmentId = next.garmentId;
     else if (next.action === "layer") layerId = next.layerId;
@@ -24,7 +26,7 @@ export function simulateSteps(memberId: string, model: ModelId, line: CoverageLi
 }
 
 const person = (model: ModelId, name: string, size: Size, line: CoverageLine, sharePreview: boolean): Member => ({
-  id: `demo-${model}`, name, size, model, line, sharePreview, steps: simulateSteps(`demo-${model}`, model, line, "sena-midi"),
+  id: `demo-${model}`, name, size, model, line, sharePreview, shareFit: true, ownPhoto: false, steps: simulateSteps(`demo-${model}`, model, line, "sena-midi"),
 });
 
 export const DEMO_PARTY: Party = {

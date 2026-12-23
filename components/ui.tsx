@@ -26,6 +26,9 @@ export function SimulatedTag({ className = "" }: { className?: string }) {
   return <span className={`inline-block bg-ink px-2 py-0.5 text-xs font-semibold text-white ${className}`}>Simulated preview</span>;
 }
 
+/** Columns for a row of people. Two or three stand together in the middle instead of leaving half the stage empty. */
+export const crowd = (n: number) => `grid grid-cols-2 gap-x-2 gap-y-10 px-3 pb-10 sm:px-8 md:gap-x-6 lg:px-12 ${n === 2 ? "md:mx-auto md:max-w-[760px]" : n === 3 ? "md:mx-auto md:max-w-[1100px] md:grid-cols-3" : "md:grid-cols-4"}`;
+
 /** Real try-ons are made by AI, and the people looking at them should know. */
 export function GeneratedTag({ className = "" }: { className?: string }) {
   return <span className={`inline-block bg-ink px-2 py-0.5 text-xs font-semibold text-white ${className}`}>AI-generated try-on</span>;

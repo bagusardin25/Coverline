@@ -8,6 +8,7 @@ const PLANNED = [
   { what: "Try-on latency", how: "Time from starting a Clothsy try-on to the finished image. We'll report the median and the slowest 5%." },
   { what: "Agreement with people", how: "The same renders labelled by hand, part by part, then compared with the automatic answer." },
   { what: "Try-ons per person", how: "How many renders it took to get someone covered, or to find out the store can't." },
+  { what: "Dresses we predicted", how: "How often a dress we said should work was covered once that person really tried it on." },
   { what: "Can't tell", how: "How often the check refused to answer. A low number isn't the goal. A wrong answer is worse." },
 ];
 

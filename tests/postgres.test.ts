@@ -4,7 +4,7 @@ import type { MemberRec, PartyRec, RenderRec } from "@/lib/server/store";
 import { emptyDb, onPostgres, testSql } from "./db";
 
 const party = (id = "p1"): PartyRec => ({ id, tokenHash: `hash-${id}`, title: "Nadia's party ✨", garmentId: "sena-midi", createdAt: 1_798_000_000_000, tryons: 0 });
-const member = (id = "m1", partyId = "p1"): MemberRec => ({ id, partyId, secretHash: "s", name: "Sari", size: "M", model: "maya", line: { arm: 0.51, leg: 1, neck: 0, hair: true }, sharePreview: false, consentAt: 1_798_000_000_001, consentVersion: "v", createdAt: 1_798_000_000_002, photo: null });
+const member = (id = "m1", partyId = "p1"): MemberRec => ({ id, partyId, secretHash: "s", name: "Sari", size: "M", model: "maya", line: { arm: 0.51, leg: 1, neck: 0, hair: true }, sharePreview: false, shareFit: false, consentAt: 1_798_000_000_001, consentVersion: "v", createdAt: 1_798_000_000_002, photo: null });
 const render = (id = "r1", memberId = "m1", over: Partial<RenderRec> = {}): RenderRec => ({ id, memberId, step: 0, garmentId: "sena-midi", layerId: null, parentId: null, key: `cl-${id}`, status: "queued", clothsyId: null, attempts: 0, createdAt: 1_798_000_000_003, startedAt: null, polledAt: 0, finishedAt: null, seenAt: 1_798_000_000_003, resultUrl: null, message: null, ...over });
 
 describe.skipIf(!onPostgres)("Postgres storage", () => {
@@ -19,12 +19,13 @@ describe.skipIf(!onPostgres)("Postgres storage", () => {
     await db.addParty(party()); await db.addMember(member());
     expect(await db.partyByToken("hash-p1")).toEqual(party());
     expect(await db.member("m1")).toEqual(member());
-    await db.updateMember("m1", { photo }); await db.updateMember("m1", { sharePreview: true });
-    expect(await db.members("p1")).toEqual([{ ...member(), photo, sharePreview: true }]);
+    await db.addMember({ ...member("m0"), consentAt: null, createdAt: 1 }); expect((await db.member("m0"))!.consentAt).toBeNull(); await db.removeMember("m0");
+    await db.updateMember("m1", { photo }); await db.updateMember("m1", { sharePreview: true }); await db.updateMember("m1", { shareFit: true });
+    expect(await db.members("p1")).toEqual([{ ...member(), photo, sharePreview: true, shareFit: true }]);
     await db.putRender(render()); await db.putRender(done);
     expect(await db.rendersOf("m1")).toEqual([done]);
-    const check = { renderId: "r1", memberId: "m1", step: 0, verdicts: { arm: "short", leg: "covered", neck: "covered", hair: "covered" }, next: { action: "swap", garmentId: "sena-long", reason: "Longer." } } as const;
-    await db.putCheck(check); await db.putCheck(check);
+    const check = { renderId: "r1", memberId: "m1", step: 0, verdicts: { arm: "short", leg: "covered", neck: "covered", hair: "covered" }, next: { action: "swap", garmentId: "sena-long", reason: "Longer." }, reading: { arm: 0.3, leg: null, neck: 1, hairVisible: false } } as const;
+    await db.putCheck({ ...check, reading: null }); expect((await db.checksOf("m1"))[0]!.reading).toBeNull(); await db.putCheck(check);
     expect(await db.checksOf("m1")).toEqual([check]);
     const bytes = Uint8Array.from({ length: 70_000 }, (_, i) => (i * 31) % 256);
     await db.putImage("r1", { bytes, type: "image/jpeg" });
@@ -41,7 +42,7 @@ describe.skipIf(!onPostgres)("Postgres storage", () => {
     await db.removeMember("m1");
     await db.putRender(render("r1", "m1", { status: "success" }));
     await db.putImage("r1", { bytes: new Uint8Array([1]), type: "image/jpeg" });
-    await db.putCheck({ renderId: "r1", memberId: "m1", step: 0, verdicts: { arm: "covered", leg: "covered", neck: "covered", hair: "covered" }, next: { action: "done", reason: "" } });
+    await db.putCheck({ renderId: "r1", memberId: "m1", step: 0, verdicts: { arm: "covered", leg: "covered", neck: "covered", hair: "covered" }, next: { action: "done", reason: "" }, reading: null });
     await db.updateMember("m1", { sharePreview: true });
     for (const t of ["members", "renders", "checks", "images"]) expect(await testSql()`select 1 from coverline.${testSql()(t)}`).toHaveLength(0);
   });

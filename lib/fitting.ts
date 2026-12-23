@@ -37,8 +37,8 @@ export async function runFitting(input: {
     if (render.status === "failed") throw new Error(render.message ?? "The try-on did not finish.");
 
     onEvent({ phase: "checking", step, render });
-    const { verdicts, next } = await api.saveCheck(render.id, await measure(render));
-    const result: FittingStep = { render, verdicts, next };
+    const reading = await measure(render), { verdicts, next } = await api.saveCheck(render.id, reading);
+    const result: FittingStep = { render, verdicts, next, reading };
     steps.push(result);
     onEvent({ phase: "step", step, result });
 
