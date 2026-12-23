@@ -37,6 +37,14 @@ The cords are the lines. Red stripes mark skin that shows past them, exactly whe
 
 The check also reads the small gap left at the neck. For someone whose line is higher, that counts as showing, and the app looks for a cut with a higher neck. The woman is AI-generated and doesn't exist.
 
+## One try-on, the whole store
+
+<a href="https://coverline-one.vercel.app/p/demo"><img src="docs/images/cloths.jpg" alt="The demo party wearing another fabric, Livia in petrol. Maya and Priya wear the same long dress, Aisyah wears it with an ivory jacket, and Hannah is behind a curtain. Each one is marked 'Should work'. Buttons above switch between three fabrics: Sena suits all 4, Livia all 4, Marga 2 of 4." width="100%"></a>
+
+A try-on also shows how a dress sits on that person. From it, Coverline works out every other dress in the store, without using another credit, and puts the fabrics that suit the whole group first. Guesses have a dashed label, and only a real try-on turns one into "Works, tried on".
+
+We tested the idea on the two real try-ons above. What the check read from the first one predicted the second to within 5% of the limb's length. That's one person, so it's a promising sign and not an accuracy figure ([test](tests/predict.test.ts)).
+
 ## How it works
 
 <img src="docs/images/phones.jpg" alt="Three phone screens. 'Where's your line?' with three lines to drag on a photo. 'Trying Sena Sleeve', where a real try-on shows bare arms striped red. 'Everyone is covered' with the whole group." width="100%">
@@ -55,7 +63,8 @@ flowchart LR
 2. **Your line.** Drag it on your own photo: arms, legs and neck. You can also ask for your hair to stay covered.
 3. **Try-on, then check.** A body model running in the browser finds where skin starts on each limb and compares that with your line.
 4. **Fix and check again.** The next try-on comes from what the last one showed.
-5. **One order.** The group ends with one list of who gets which cut, in which size.
+5. **Other fabrics.** The same readings rank the rest of the store for the whole group.
+6. **One order.** The group ends with one list of who gets which cut, in which size.
 
 ## Built with Clothsy AI
 
@@ -76,15 +85,18 @@ A whole group shares one account and its limits, so there's a queue: first come,
 
 1. Open the [demo party](https://coverline-one.vercel.app/p/demo) and press **Apply the fixes**. No sign-up, no photo.
 2. "2 of 4 covered" becomes "Everyone is covered", and one order list appears.
-3. On the home page, go to [**Now on a real photo**](https://coverline-one.vercel.app/#real). Drag a line on a real Clothsy AI try-on, and slide between before and after.
+3. Below it, switch the whole group to another fabric.
+4. On the home page, go to [**Now on a real photo**](https://coverline-one.vercel.app/#real). Drag a line on a real Clothsy AI try-on, and slide between before and after.
 
 **Real try-ons** need a code, so strangers can't use up the credits. Judges get one with the submission. People you invite don't need it, and you can borrow a model instead of using your own photo.
 
 ## Private by default
 
-- The group sees whether an outfit works. Your line and your picture stay hidden until you share them.
+- The group sees your name, your size, the cut you end up in, its price, and whether it works. Your line and your picture stay hidden until you share them.
+- Consent is asked for when you pick a photo of yourself, and the server refuses a photo without it. Borrowing a model needs none.
+- Someone who keeps their preview private is left out of the fabric ranking, unless they choose to be counted. Then the group sees which fabrics suit them, not which cut.
 - Location and camera details are removed on your phone before a photo is sent.
-- We don't keep your photo. Results are deleted after 14 days, or as soon as you ask.
+- We don't keep your photo. Results are deleted after 14 days, or as soon as you ask: open your invite link again and choose "Delete my data".
 - Coverline never calls an outfit modest or immodest. It only checks the line you set.
 
 ## What's real and what isn't
@@ -94,6 +106,7 @@ A whole group shares one account and its limits, so there's a queue: first come,
 | Clothsy AI try-ons | Live, for parties started with a code. Labelled "AI-generated try-on" |
 | Coverage check on a photo (MediaPipe, in the browser) | Live. Accuracy not measured yet |
 | Fix planner, queue, credit guard | Live and tested |
+| Guesses about dresses nobody has tried on | Live. Checked against one real try-on so far |
 | Shared storage (Supabase Postgres) | Live and tested |
 | Demo party, and parties without a code | Simulated with 3D figures. Labelled "Simulated preview" |
 | The store, its prices and the demo guests | Fictional |
@@ -126,6 +139,7 @@ For real try-ons, copy `.env.example` to `.env`, add your Clothsy key and run `n
 | [`lib/measure.ts`](lib/measure.ts), [`lib/measure-core.ts`](lib/measure-core.ts) | The coverage check |
 | [`lib/body-map.ts`](lib/body-map.ts), [`components/TryOnPhoto.tsx`](components/TryOnPhoto.tsx) | The lines and bare skin drawn on a photo |
 | [`lib/planner.ts`](lib/planner.ts), [`lib/verdict.ts`](lib/verdict.ts) | The rules: what counts as covered, and what to try next |
+| [`lib/predict.ts`](lib/predict.ts) | What one try-on says about the rest of the store |
 | [`lib/three`](lib/three) | The live 3D figures and their cloth (three.js) |
 | [`db/schema.sql`](db/schema.sql) | Tables, and the limited role the app signs in with |
 | [`scripts/blender`](scripts/blender) | The scripts that build the film, faces and garments |
