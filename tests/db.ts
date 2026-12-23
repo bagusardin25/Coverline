@@ -8,5 +8,5 @@ if (url && !isLocal(url)) throw new Error("The storage tests only run on a local
 export const onPostgres = !!url;
 let shared: Sql | null = null;
 export const testSql = (): Sql => (shared ??= connect(url!));
-export const emptyDb = async () => { if (url) { await testSql()`delete from coverline.parties`; await testSql()`delete from coverline.slots`; } };
+export const emptyDb = async () => { if (url) { await testSql()`delete from coverline.parties`; await testSql()`delete from coverline.slots`; await testSql()`delete from coverline.notes`; } };
 export const newStore = (): Store => (url ? new PostgresStore(testSql()) : new MemoryStore());

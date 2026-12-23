@@ -1,9 +1,10 @@
 import postgres from "postgres";
+import type { Note } from "@/lib/proof";
 import type { CheckRec, Image, MemberRec, PartyRec, RenderRec, Store } from "./store";
 
 const PARTY = ["id", "tokenHash", "title", "garmentId", "createdAt", "tryons"] as const satisfies (keyof PartyRec)[];
 const MEMBER = ["id", "partyId", "secretHash", "name", "size", "model", "line", "sharePreview", "shareFit", "consentAt", "consentVersion", "createdAt", "photo"] as const satisfies (keyof MemberRec)[];
-const RENDER = ["id", "memberId", "step", "garmentId", "layerId", "parentId", "key", "status", "clothsyId", "attempts", "createdAt", "startedAt", "polledAt", "finishedAt", "seenAt", "resultUrl", "message"] as const satisfies (keyof RenderRec)[];
+const RENDER = ["id", "memberId", "step", "garmentId", "layerId", "parentId", "key", "status", "clothsyId", "attempts", "createdAt", "startedAt", "polledAt", "finishedAt", "seenAt", "resultUrl", "message", "ms"] as const satisfies (keyof RenderRec)[];
 const CHECK = ["renderId", "memberId", "step", "verdicts", "next", "reading"] as const satisfies (keyof CheckRec)[];
 
 const LOCAL = ["localhost", "127.0.0.1", "[::1]"];
@@ -50,10 +51,11 @@ export class PostgresStore implements Store {
     const { sql } = this;
     await sql`insert into coverline.members ${sql({ ...m, line: sql.json({ ...m.line }), photo: m.photo && sql.json(m.photo) }, ...MEMBER)}`;
   }
-  async updateMember(id: string, change: Partial<Pick<MemberRec, "photo" | "sharePreview" | "shareFit">>) {
+  async updateMember(id: string, change: Partial<Pick<MemberRec, "photo" | "sharePreview" | "shareFit" | "line">>) {
     const { sql } = this;
     if (change.photo !== undefined) await sql`update coverline.members set photo = ${change.photo && sql.json(change.photo)} where id = ${id}`;
     if (change.sharePreview !== undefined) await sql`update coverline.members set share_preview = ${change.sharePreview} where id = ${id}`;
+    if (change.line !== undefined) await sql`update coverline.members set line = ${sql.json({ ...change.line })} where id = ${id}`;
     if (change.shareFit !== undefined) await sql`update coverline.members set share_fit = ${change.shareFit} where id = ${id}`;
   }
   async removeMember(id: string) { const { sql } = this; await sql`delete from coverline.members where id = ${id}`; }
@@ -68,7 +70,7 @@ export class PostgresStore implements Store {
   }
   async putRender(r: RenderRec) {
     const { sql } = this;
-    await unlessGone(sql`insert into coverline.renders ${sql(r, ...RENDER)} on conflict (id) do update set ${sql(r, "status", "clothsyId", "attempts", "startedAt", "polledAt", "finishedAt", "seenAt", "resultUrl", "message")}`);
+    await unlessGone(sql`insert into coverline.renders ${sql(r, ...RENDER)} on conflict (id) do update set ${sql(r, "status", "clothsyId", "attempts", "startedAt", "polledAt", "finishedAt", "seenAt", "resultUrl", "message", "ms")}`);
   }
 
   async checksOf(memberId: string) { const { sql } = this; return [...(await sql<CheckRec[]>`select ${sql(CHECK)} from coverline.checks where member_id = ${memberId} order by step`)]; }
@@ -92,6 +94,11 @@ export class PostgresStore implements Store {
   async takeSlot(bucket: string, limit: number, windowMs: number, now: number) { const { sql } = this; return !!one(await sql<{ ok: boolean }[]>`select coverline.take_slot(${bucket}, ${limit}, ${windowMs}, ${now}) as ok`)?.ok; }
   async takeTryon(partyId: string, limit: number) { const { sql } = this; return (await sql`update coverline.parties set tryons = tryons + 1 where id = ${partyId} and tryons < ${limit} returning id`).length > 0; }
   async returnTryon(partyId: string) { const { sql } = this; await sql`update coverline.parties set tryons = tryons - 1 where id = ${partyId} and tryons > 0`; }
+
+  async addNote(n: Note) { const { sql } = this; await sql`insert into coverline.notes (id, kind, at, data) values (${n.id}, ${n.kind}, ${n.at}, ${sql.json({ ...n.data })}) on conflict (id) do nothing`; }
+  async putNote(n: Note) { const { sql } = this; await sql`insert into coverline.notes (id, kind, at, data) values (${n.id}, ${n.kind}, ${n.at}, ${sql.json({ ...n.data })}) on conflict (id) do update set at = excluded.at, data = excluded.data`; }
+  async rateNote(id: string, right: boolean) { const { sql } = this; await sql`update coverline.notes set data = data || ${sql.json({ right })} where id = ${id} and kind = 'answer'`; }
+  async notes() { const { sql } = this; return [...(await sql<Note[]>`select id, kind, at, data from coverline.notes order by at desc limit 5000`)]; }
 }
 
 const one = <T>(rows: readonly T[]): T | null => (rows[0] ? { ...rows[0] } : null);

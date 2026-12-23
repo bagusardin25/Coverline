@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { CoverlineApi } from "@/lib/api";
 import { runFitting } from "@/lib/fitting";
 import { FittingService, LIMITS, PARTY_LIMITS, VISITOR_LIMITS, type JoinInput } from "@/lib/server/fitting-service";
+import { FIRST_FAILED, FIRST_RUNS } from "@/lib/proof";
 import type { CoverageLine, Measurement, Render } from "@/lib/types";
 import { CATALOG, garment } from "@/mocks/catalog";
 import { emptyDb, newStore, onPostgres } from "./db";
@@ -294,6 +295,21 @@ describe("privacy", () => {
     await svc.uploadPhoto(member.id, secret, photo(1));
   });
 
+  it("clears the old answers when someone moves their line, and reuses the paid try-on", async () => {
+    const { fake, svc, join, settle } = setup();
+    const { token } = await party(svc), me = await join(token);
+    const r = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret);
+    await svc.saveCheck(r.id, me.secret, { ...ALL, arm: 0.3 });
+    const line = { ...LINE, arm: 0.2 };
+    await svc.update(me.id, me.secret, { line });
+    expect(await svc.mine(me.id, me.secret)).toMatchObject({ line, steps: [] });
+    // Even after the photo's id has run out, because nothing new has to be made.
+    fake.tick(25 * 3_600_000);
+    expect(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" })).toMatchObject({ id: r.id, status: "success" });
+    expect((await svc.saveCheck(r.id, me.secret, { ...ALL, arm: 0.3 })).next.action).toBe("done");
+    expect(fake.jobs).toHaveLength(1);
+  });
+
   it("lets someone come back to their own result, and nobody else", async () => {
     const { svc, join, settle } = setup();
     const { token } = await party(svc), me = await join(token, 1), other = await join(token, 2);
@@ -316,7 +332,7 @@ describe("privacy", () => {
     expect(JSON.stringify(hidden)).not.toContain(r.id);
     await expect(svc.getImage(r.id, { token })).rejects.toMatchObject({ code: "NOT_FOUND" });
 
-    await svc.setSharing(me.id, me.secret, { sharePreview: true });
+    await svc.update(me.id, me.secret, { sharePreview: true });
     expect((await svc.getParty(token)).members[0]).toMatchObject({ line: LINE, steps: [{ verdicts: { arm: "short" } }] });
     expect((await svc.getImage(r.id, { token })).bytes).toEqual(RESULT_BYTES);
   });
@@ -328,11 +344,11 @@ describe("privacy", () => {
     await svc.saveCheck(r.id, me.secret, { arm: 0.3, leg: 0.75, neck: 1, hairVisible: false });
     expect(await fits()).toBeNull();
 
-    await svc.setSharing(me.id, me.secret, { shareFit: true });
+    await svc.update(me.id, me.secret, { shareFit: true });
     expect((await fits())!.find((f) => f.family === "sena")).toEqual({ family: "sena", garmentId: null, layerId: null, guess: "likely" });
     expect((await svc.getParty(token)).members[0]).toMatchObject({ line: null, steps: [{ verdicts: null, imageUrl: null }] });
 
-    await svc.setSharing(me.id, me.secret, { sharePreview: true });
+    await svc.update(me.id, me.secret, { sharePreview: true });
     expect((await fits())!.find((f) => f.family === "sena")).toMatchObject({ garmentId: "sena-long", guess: "likely" });
   });
 
@@ -385,5 +401,49 @@ describe("privacy", () => {
     await svc.cleanUp();
     expect(await store.member(me.id)).toBeNull();
     expect(await store.image(r.id)).toBeNull();
+  });
+});
+
+describe("what we measure", () => {
+  it("times a try-on once, and never one made earlier or left alone", async () => {
+    const { fake, svc, join, settle } = setup();
+    const { token } = await party(svc), a = await join(token, 1), b = await join(token, 1), c = await join(token, 2);
+    const first = await settle(await svc.startRender(a.id, a.secret, { garmentId: "sena-midi" }), a.secret);
+    expect(first.latencyMs).toBeGreaterThanOrEqual(fake.renderMs);
+    expect(first.latencyMs).toBeLessThanOrEqual(fake.renderMs + 3_000);
+    // The same photo gets the same picture back at once. That's not how long one takes.
+    expect((await settle(await svc.startRender(b.id, b.secret, { garmentId: "sena-midi" }), b.secret)).latencyMs).toBeNull();
+    // A phone that slept through it.
+    const asleep = await svc.startRender(c.id, c.secret, { garmentId: "sena-midi" });
+    fake.tick(10 * 60_000);
+    expect(await svc.getRender(asleep.id, c.secret)).toMatchObject({ status: "success", latencyMs: null });
+    expect(await svc.proof()).toMatchObject({ done: FIRST_RUNS.length + 2, timed: FIRST_RUNS.length + 1, failed: FIRST_FAILED });
+  });
+
+  it("waits through a busy queue instead of giving up on a paid try-on", async () => {
+    const { fake, svc, join } = setup();
+    fake.renderMs = 17 * 60_000;
+    const { token } = await party(svc), me = await join(token);
+    let r = await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" });
+    for (let i = 0; i < 30 && r.status !== "success"; i++) { fake.tick(60_000); r = await svc.getRender(r.id, me.secret); expect(r.status).not.toBe("failed"); }
+    expect(r.status).toBe("success");
+  });
+
+  it("counts answers, predictions and what the wearer says, and keeps them after a delete without anything personal", async () => {
+    const { store, svc, join, settle } = setup();
+    const { token } = await party(svc), me = await join(token), other = await join(token, 2);
+    const first = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret);
+    await svc.saveCheck(first.id, me.secret, { arm: 0.3, leg: 0.75, neck: 0.45, hairVisible: false });
+    const next = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-long" }), me.secret);
+    await svc.saveCheck(next.id, me.secret, ALL);
+    await expect(svc.rate(next.id, other.secret, false)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await svc.rate(next.id, me.secret, true);
+    const counted = { people: 1, perPerson: 2, covered: 1, asked: 1, right: 1, predicted: 1, predictedRight: 1, answers: 2, cantTell: 0 };
+    expect(await svc.proof()).toMatchObject(counted);
+
+    await svc.remove(me.id, me.secret);
+    expect(await svc.proof()).toMatchObject(counted);
+    const kept = JSON.stringify(await store.notes());
+    for (const secret of [me.id, me.secret, next.id, first.id, "Sari", token]) expect(kept).not.toContain(secret);
   });
 });

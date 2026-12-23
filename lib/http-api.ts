@@ -43,7 +43,11 @@ export const httpApi: CoverlineApi = {
     remember(member.id, secret);
     return member;
   },
-  getMember: (memberId) => call(`/members/${memberId}`, { headers: ownerHeaders(memberId) }),
+  getMember: async (memberId) => {
+    const m = await call<Member>(`/members/${memberId}`, { headers: ownerHeaders(memberId) });
+    for (const s of m.steps) ownerOf.set(s.render.id, memberId);
+    return m;
+  },
   uploadPhoto: async (memberId, photo) => {
     if (!photo) throw new ApiError("BAD_REQUEST", "Add a photo first.");
     const body = new FormData();
@@ -62,6 +66,7 @@ export const httpApi: CoverlineApi = {
     return res.blob();
   },
   saveCheck: (id, m) => call(`/renders/${id}/check`, json("POST", m, ownerHeaders(ownerOf.get(id) ?? ""))),
-  setSharing: (memberId, change) => call(`/members/${memberId}`, json("PATCH", change, ownerHeaders(memberId))),
+  rate: (id, right) => call(`/renders/${id}/right`, json("POST", { right }, ownerHeaders(ownerOf.get(id) ?? ""))),
+  update: (memberId, change) => call(`/members/${memberId}`, json("PATCH", change, ownerHeaders(memberId))),
   deleteMember: (memberId) => call(`/members/${memberId}`, { method: "DELETE", headers: ownerHeaders(memberId) }),
 };

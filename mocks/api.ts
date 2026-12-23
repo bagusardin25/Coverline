@@ -125,9 +125,11 @@ export const mockApi: CoverlineApi = {
     return { verdicts, next };
   },
 
-  async setSharing(memberId, change) {
+  async rate() { /* Nothing real was tried on, so there's nothing to learn from it. */ },
+
+  async update(memberId, change) {
     const s = load();
-    Object.assign(findMember(s, memberId).member, change);
+    Object.assign(findMember(s, memberId).member, change, change.line ? { steps: [] } : {});
     save(s);
   },
 

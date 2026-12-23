@@ -215,7 +215,7 @@ export function JoinFlow({ token }: { token: string }) {
     const was = { sharePreview: sharing, shareFit: counted }, show = (v: typeof was) => { setSharing(v.sharePreview); setCounted(v.shareFit); };
     show({ ...was, ...change });
     // The box must never say something the group's board doesn't.
-    try { await api.setSharing(member.id, change); setMember((m) => m && { ...m, ...change }); } catch { show(was); }
+    try { await api.update(member.id, change); setMember((m) => m && { ...m, ...change }); } catch { show(was); }
   }
 
   async function remove() {

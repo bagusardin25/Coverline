@@ -70,6 +70,15 @@ alter table coverline.checks add column if not exists reading jsonb;
 alter table coverline.members add column if not exists share_fit boolean not null default false;
 -- Empty when someone borrowed a model, because no picture of them is used.
 alter table coverline.members alter column consent_at drop not null;
+alter table coverline.renders add column if not exists ms integer;
+
+-- How long try-ons take and how often the answers are right, for the Proof page. Nothing here points to a person.
+create table if not exists coverline.notes (
+  id text primary key,
+  kind text not null check (kind in ('render', 'answer')),
+  at bigint not null,
+  data jsonb not null
+);
 
 -- Byte for byte as Clothsy made them, so the AI content label stays inside.
 create table if not exists coverline.images (
@@ -104,7 +113,7 @@ grant execute on function coverline.take_slot to coverline_app;
 
 -- A second lock on the door, in case the schema is ever exposed: only that role sees any rows.
 do $$ declare t text; begin
-  foreach t in array array['parties', 'members', 'renders', 'checks', 'images', 'slots'] loop
+  foreach t in array array['parties', 'members', 'renders', 'checks', 'images', 'slots', 'notes'] loop
     execute format('alter table coverline.%I enable row level security', t);
     if not exists (select 1 from pg_catalog.pg_policies where schemaname = 'coverline' and tablename = t) then
       execute format('create policy app on coverline.%I to coverline_app using (true) with check (true)', t);

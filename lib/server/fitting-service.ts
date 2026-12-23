@@ -5,9 +5,11 @@ import {
 import { ApiError } from "@/lib/errors";
 import { planNext } from "@/lib/planner";
 import { toPublicParty } from "@/lib/public";
-import type { Sharing } from "@/lib/api";
+import type { Change } from "@/lib/api";
+import { fitter } from "@/lib/predict";
+import { type Proof, proofOf } from "@/lib/proof";
 import type { CoverageLine, Garment, Measurement, Member, ModelId, NextStep, PublicParty, Render, Size, Verdicts } from "@/lib/types";
-import { judge } from "@/lib/verdict";
+import { judge, overall } from "@/lib/verdict";
 import type { Image, MemberRec, PartyRec, RenderRec, Store } from "./store";
 
 /** Bump when the request we send changes, so old idempotency keys stop matching. */
@@ -21,7 +23,10 @@ export const KEEP_FOR = 14 * 24 * HOUR;
 /** Kept just under Clothsy's documented per-minute limits (12 starts, 60 polls on the stricter page, 30 uploads). */
 export const LIMITS = { start: 11, poll: 50, upload: 27 } as const;
 const POLL_EVERY = 2_500;
-const GIVE_UP_AFTER = 4 * MINUTE;
+/** Clothsy's queue can take a quarter of an hour on a busy evening, and the credit is spent either way. So we wait. */
+const GIVE_UP_AFTER = 40 * MINUTE;
+/** We only trust a time when someone saw the try-on unfinished this shortly before it was done. */
+const WATCHED = 6_000;
 const MAX_START_ATTEMPTS = 4;
 /** Someone who closed the page gives up their turn until they come back. Hidden tabs still ask about once a minute. */
 const AWAY_AFTER = 2 * MINUTE;
@@ -110,9 +115,11 @@ export class FittingService {
   /** Someone's own answers and try-ons, so they can come back to them. */
   async mine(memberId: string, secret: string): Promise<Member> { return this.fullMember(await this.owner(memberId, secret)); }
 
-  async setSharing(memberId: string, secret: string, { sharePreview, shareFit }: Sharing) {
+  async update(memberId: string, secret: string, { sharePreview, shareFit, line }: Change) {
     await this.owner(memberId, secret);
-    await this.d.store.updateMember(memberId, { ...(sharePreview === undefined ? {} : { sharePreview }), ...(shareFit === undefined ? {} : { shareFit }) });
+    await this.d.store.updateMember(memberId, { ...(sharePreview === undefined ? {} : { sharePreview }), ...(shareFit === undefined ? {} : { shareFit }), ...(line === undefined ? {} : { line }) });
+    // The old answers were about the old line.
+    if (line) await this.d.store.clearChecks(memberId);
   }
 
   async remove(memberId: string, secret: string) {
@@ -136,7 +143,8 @@ export class FittingService {
   async startRender(memberId: string, secret: string, input: { garmentId: string; parentRenderId?: string }): Promise<Render> {
     const { store } = this.d;
     const m = await this.owner(memberId, secret);
-    if (!m.photo || m.photo.expiresAt <= this.now()) throw new ApiError("PHOTO_EXPIRED", "Please add your photo again. We don't keep it longer than a day.");
+    const expired = new ApiError("PHOTO_EXPIRED", "Please add your photo again. We don't keep it longer than a day.");
+    if (!m.photo) throw expired;
 
     const party = (await store.party(m.partyId))!;
     const g = this.garment(input.garmentId);
@@ -156,13 +164,14 @@ export class FittingService {
     // A second click, or the same outfit again, reuses the try-on that's already paid for.
     const reuse = same.find((r) => r.status !== "failed");
     if (reuse) return this.view(await this.advance(reuse));
+    if (m.photo.expiresAt <= this.now()) throw expired;
     if (all.filter((r) => r.status !== "failed").length >= MAX_TRYONS_PER_PERSON) throw new ApiError("RATE_LIMITED", "That's all the try-ons for one person in this party.");
     if (!(await store.takeTryon(party.id, PARTY_LIMITS.tryons))) throw new ApiError("RATE_LIMITED", "This party has used all its try-ons.");
 
     const step = fresh ? 0 : (await store.checksOf(m.id)).length;
     const mine: RenderRec = {
       id: newId(), memberId: m.id, step, garmentId: parent ? parent.garmentId : g.id, layerId: g.kind === "layer" ? g.id : null, parentId: parent?.id ?? null,
-      key: `cl-${base}-${Math.floor(this.now() / SHARED_FOR)}-${same.length}`, status: "queued", clothsyId: null, attempts: 0, createdAt: this.now(), startedAt: null, polledAt: 0, finishedAt: null, seenAt: this.now(), resultUrl: null, message: null,
+      key: `cl-${base}-${Math.floor(this.now() / SHARED_FOR)}-${same.length}`, status: "queued", clothsyId: null, attempts: 0, createdAt: this.now(), startedAt: null, polledAt: 0, finishedAt: null, seenAt: this.now(), resultUrl: null, message: null, ms: null,
     };
     const r = await store.addRender(mine);
     // The same click reached two servers. The first one counts.
@@ -188,14 +197,27 @@ export class FittingService {
     if (r.status !== "success") throw new ApiError("BAD_REQUEST", "This try-on isn't finished yet.");
     const verdicts = judge(m, member.line);
     const [checks, renders] = await Promise.all([store.checksOf(member.id), store.rendersOf(member.id)]);
+    const earlier = (await this.fullMember(member)).steps.filter((s) => s.render.id !== renderId && s.render.step < r.step);
+    const guess = fitter(catalog, earlier, member.line)?.(r.garmentId, r.layerId).guess ?? null;
     const worn = [...checks.filter((c) => c.renderId !== renderId), { renderId, reading: m }].flatMap((c) => {
       const of = renders.find((x) => x.id === c.renderId);
       return of ? [{ garmentId: of.garmentId, layerId: of.layerId, reading: c.reading }] : [];
     });
     const next = planNext({ catalog, garmentId: r.garmentId, layerId: r.layerId, line: member.line, verdicts, fixes: r.step, worn });
     await store.putCheck({ renderId, memberId: member.id, step: r.step, verdicts, next, reading: m });
+    await store.putNote({ id: `a-${sha(renderId)}`, kind: "answer", at: this.now(), data: { overall: overall(verdicts), guess, step: r.step, end: next.action === "done" || next.action === "stop", right: null } });
     return { verdicts, next };
   }
+
+  /** Whether the answer is right, from the person who can see it on themselves. */
+  async rate(renderId: string, secret: string, right: boolean) {
+    const r = await this.d.store.render(renderId);
+    if (!r) throw new ApiError("NOT_FOUND", "This preview has been deleted.");
+    await this.owner(r.memberId, secret);
+    await this.d.store.rateNote(`a-${sha(renderId)}`, right);
+  }
+
+  async proof(): Promise<Proof> { return proofOf(await this.d.store.notes()); }
 
   /** The owner sees their own image. The group needs the party link and the owner's permission. */
   async getImage(renderId: string, by: { secret?: string; token?: string }): Promise<Image> {
@@ -282,8 +304,11 @@ export class FittingService {
       const t = await clothsy.tryons.retrieve(r.clothsyId!);
       if (t.status === "failed") return this.finish(r, "failed", t.message ?? "That try-on did not finish. The credit has been returned.");
       if (t.status === "success" && t.resultUrl) {
+        // Seen unfinished a moment ago, so the time is right to within a few seconds. A picture made earlier for someone else is ready at the first look.
+        const ms = r.polledAt > r.startedAt! && this.now() - r.polledAt <= WATCHED ? this.now() - r.startedAt! : null;
         await store.putImage(r.id, await this.download(t.resultUrl));
-        return this.finish({ ...r, resultUrl: t.resultUrl }, "success", null);
+        await store.addNote({ id: `r-${sha(r.clothsyId!)}`, kind: "render", at: this.now(), data: { ok: true, ms } });
+        return this.finish({ ...r, resultUrl: t.resultUrl, ms }, "success", null);
       }
     } catch (e) {
       if (e instanceof ClothsyError && !(e instanceof RateLimitError || e instanceof ServerError || e instanceof ConnectionError)) return this.finish(r, "failed", friendlyMessage(e));
@@ -339,6 +364,7 @@ export class FittingService {
 
   private async finish(r: RenderRec, status: "success" | "failed", message: string | null) {
     // A failed try-on costs no credit, so the party gets it back too.
+    if (status === "failed" && r.clothsyId) await this.d.store.addNote({ id: `r-${sha(r.clothsyId)}`, kind: "render", at: this.now(), data: { ok: false, ms: null } });
     if (status === "failed") { const m = await this.d.store.member(r.memberId); if (m) await this.d.store.returnTryon(m.partyId); }
     return this.save({ ...r, status, message, finishedAt: this.now() });
   }
@@ -350,7 +376,7 @@ export class FittingService {
     return {
       id: r.id, memberId: r.memberId, step: r.step, garmentId: r.garmentId, layerId: r.layerId, status: r.status, source: "live",
       imageUrl: r.status === "success" ? `/api/renders/${r.id}/image` : null,
-      latencyMs: r.status === "success" && r.startedAt ? r.finishedAt! - r.startedAt : null,
+      latencyMs: r.ms,
       queuePosition: place || null, message: r.message,
     };
   }

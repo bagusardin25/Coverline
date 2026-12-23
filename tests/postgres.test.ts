@@ -5,7 +5,7 @@ import { emptyDb, onPostgres, testSql } from "./db";
 
 const party = (id = "p1"): PartyRec => ({ id, tokenHash: `hash-${id}`, title: "Nadia's party ✨", garmentId: "sena-midi", createdAt: 1_798_000_000_000, tryons: 0 });
 const member = (id = "m1", partyId = "p1"): MemberRec => ({ id, partyId, secretHash: "s", name: "Sari", size: "M", model: "maya", line: { arm: 0.51, leg: 1, neck: 0, hair: true }, sharePreview: false, shareFit: false, consentAt: 1_798_000_000_001, consentVersion: "v", createdAt: 1_798_000_000_002, photo: null });
-const render = (id = "r1", memberId = "m1", over: Partial<RenderRec> = {}): RenderRec => ({ id, memberId, step: 0, garmentId: "sena-midi", layerId: null, parentId: null, key: `cl-${id}`, status: "queued", clothsyId: null, attempts: 0, createdAt: 1_798_000_000_003, startedAt: null, polledAt: 0, finishedAt: null, seenAt: 1_798_000_000_003, resultUrl: null, message: null, ...over });
+const render = (id = "r1", memberId = "m1", over: Partial<RenderRec> = {}): RenderRec => ({ id, memberId, step: 0, garmentId: "sena-midi", layerId: null, parentId: null, key: `cl-${id}`, status: "queued", clothsyId: null, attempts: 0, createdAt: 1_798_000_000_003, startedAt: null, polledAt: 0, finishedAt: null, seenAt: 1_798_000_000_003, resultUrl: null, message: null, ms: null, ...over });
 
 describe.skipIf(!onPostgres)("Postgres storage", () => {
   // Three separate pools stand in for three servers.
@@ -15,13 +15,13 @@ describe.skipIf(!onPostgres)("Postgres storage", () => {
   afterAll(async () => { await Promise.all(pools.map((p) => p.end())); });
 
   it("gives back exactly what was stored", async () => {
-    const photo = { hash: "h", imageId: "img_1", expiresAt: 1_798_086_400_000 }, done = render("r1", "m1", { status: "success", clothsyId: "j", startedAt: 5, finishedAt: 9, resultUrl: "https://x", attempts: 1 });
+    const photo = { hash: "h", imageId: "img_1", expiresAt: 1_798_086_400_000 }, done = render("r1", "m1", { status: "success", clothsyId: "j", startedAt: 5, finishedAt: 9, resultUrl: "https://x", attempts: 1, ms: 19_000 });
     await db.addParty(party()); await db.addMember(member());
     expect(await db.partyByToken("hash-p1")).toEqual(party());
     expect(await db.member("m1")).toEqual(member());
     await db.addMember({ ...member("m0"), consentAt: null, createdAt: 1 }); expect((await db.member("m0"))!.consentAt).toBeNull(); await db.removeMember("m0");
-    await db.updateMember("m1", { photo }); await db.updateMember("m1", { sharePreview: true }); await db.updateMember("m1", { shareFit: true });
-    expect(await db.members("p1")).toEqual([{ ...member(), photo, sharePreview: true, shareFit: true }]);
+    await db.updateMember("m1", { photo }); await db.updateMember("m1", { sharePreview: true }); await db.updateMember("m1", { shareFit: true }); await db.updateMember("m1", { line: { arm: 0, leg: 0.3, neck: 1, hair: false } });
+    expect(await db.members("p1")).toEqual([{ ...member(), photo, sharePreview: true, shareFit: true, line: { arm: 0, leg: 0.3, neck: 1, hair: false } }]);
     await db.putRender(render()); await db.putRender(done);
     expect(await db.rendersOf("m1")).toEqual([done]);
     const check = { renderId: "r1", memberId: "m1", step: 0, verdicts: { arm: "short", leg: "covered", neck: "covered", hair: "covered" }, next: { action: "swap", garmentId: "sena-long", reason: "Longer." }, reading: { arm: 0.3, leg: null, neck: 1, hairVisible: false } } as const;
@@ -30,6 +30,14 @@ describe.skipIf(!onPostgres)("Postgres storage", () => {
     const bytes = Uint8Array.from({ length: 70_000 }, (_, i) => (i * 31) % 256);
     await db.putImage("r1", { bytes, type: "image/jpeg" });
     expect(await db.image("r1")).toEqual({ bytes, type: "image/jpeg" });
+  });
+
+  it("keeps the first timing, the latest answer, and what the wearer said", async () => {
+    const timing = { id: "r-1", kind: "render", at: 1, data: { ok: true, ms: 19_000 } } as const, answer = { id: "a-1", kind: "answer", at: 2, data: { overall: "short", guess: null, step: 0, end: false, right: null } } as const;
+    await everywhere(6, (s) => s.addNote(timing)); await db.addNote({ ...timing, data: { ok: false, ms: null } });
+    await db.putNote(answer); await db.putNote({ ...answer, at: 3, data: { ...answer.data, overall: "covered", guess: "likely", end: true } });
+    await db.rateNote("a-1", true); await db.rateNote("r-1", true); await db.rateNote("nothing", true);
+    expect(await db.notes()).toEqual([{ ...answer, at: 3, data: { overall: "covered", guess: "likely", step: 0, end: true, right: true } }, timing]);
   });
 
   it("answers null for things that aren't there", async () => {
