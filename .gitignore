@@ -1,0 +1,28 @@
+# Secrets
+.env*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+__pycache__/
+*.pyc
+
+# Copied from node_modules by scripts/copy-wasm.mjs
+/public/vendor
+
+# Blender working files: rebuilt by npm run studio
+/studio
+
+# Internal notes and local evidence: only the main README is published
+*.md
+!/README.md
+/evidence
+/.claude
+
+# System files
+.DS_Store
+Thumbs.db
