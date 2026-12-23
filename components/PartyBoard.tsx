@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFor } from "@/lib/api";
 import { myId } from "@/lib/mine";
-import { describeLine, explain, money, outfitName } from "@/lib/parts";
+import { describeLine, explain, list, money, outfitName } from "@/lib/parts";
 import type { PublicMember, PublicParty, PublicStep } from "@/lib/types";
 import { garment } from "@/mocks/catalog";
 import { ClothPicks } from "./ClothPicks";
@@ -173,36 +173,49 @@ function Person({ member: m, stage, mine }: { member: PublicMember; stage: Stage
 }
 
 function OrderList({ party, members }: { party: PublicParty; members: PublicMember[] }) {
-  const rows = members.map((m) => {
+  const all = members.map((m) => {
     const step = m.steps.at(-1)!, { dress, layer } = wear(step);
     return { m, dress, layer, ok: step.overall, price: dress.price + (layer?.price ?? 0) };
   });
-  const total = rows.reduce((n, r) => n + r.price, 0);
-  const text = [party.title, ...rows.map((r) => `${r.m.name}: ${outfitName(r.dress, r.layer)}, ${r.dress.colourName}, size ${r.m.size}, ${money(r.price)}`), `Total: ${money(total)}`].join("\n");
+  // A dress that doesn't cover someone is nothing to buy, so it stays out of the list and out of the total.
+  const rows = all.filter((r) => r.ok === "covered"), open = all.filter((r) => r.ok !== "covered"), waiting = party.members.filter((m) => !m.steps.length);
+  const total = rows.reduce((n, r) => n + r.price, 0), missing = [...open.map((r) => r.m.name), ...waiting.map((m) => m.name)];
+  const text = [party.title, ...rows.map((r) => `${r.m.name}: ${outfitName(r.dress, r.layer)}, ${r.dress.colourName}, size ${r.m.size}, ${money(r.price)}`), `Total: ${money(total)}`, ...(missing.length ? [`Not in this order yet: ${list(missing)}`] : [])].join("\n");
   return (
     <section aria-labelledby="order" className="mx-auto mt-24 max-w-[1100px]">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <h2 id="order" className="text-[clamp(2.2rem,4.8vw,4.4rem)]">One order for the group</h2>
-        <CopyButton text={text}>Copy order list</CopyButton>
+        <h2 id="order" className="text-[clamp(2.2rem,4.8vw,4.4rem)]">{!rows.length ? "Nothing to order yet" : missing.length ? "The order so far" : "One order for the group"}</h2>
+        {rows.length ? <CopyButton text={text}>Copy order list</CopyButton> : null}
       </div>
-      <table className="mt-6 w-full border-collapse text-left">
-        <caption className="sr-only">Outfit, size and price for each person</caption>
-        <thead className="text-[0.95rem] text-ink-soft">
-          <tr className="border-b border-ink"><th className="py-2 pr-3 font-medium">Person</th><th className="py-2 pr-3 font-medium">Outfit</th><th className="py-2 pr-3 font-medium">Size</th><th className="py-2 text-right font-medium">Price</th></tr>
-        </thead>
-        <tbody>
-          {rows.map(({ m, dress, layer, ok, price }) => (
-            <tr key={m.id} className="border-b border-rule align-top">
-              <th scope="row" className="py-3 pr-3 font-semibold">{m.name}</th>
-              <td className="py-3 pr-3">{outfitName(dress, layer)}{ok === "covered" ? null : <span className="mt-1 block"><VerdictChip verdict={ok} /></span>}</td>
-              <td className="py-3 pr-3">{m.size}</td>
-              <td className="py-3 text-right tabular-nums">{money(price)}</td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot><tr><th scope="row" colSpan={3} className="py-4 text-left font-semibold">Total</th><td className="py-4 text-right text-lg font-bold tabular-nums">{money(total)}</td></tr></tfoot>
-      </table>
-      <p className="mt-2 max-w-[62ch] text-[0.95rem] text-ink-soft">Sizes are the ones people entered. A try-on can&apos;t tell you whether a size will fit.</p>
+      {rows.length ? (
+        <table className="mt-6 w-full border-collapse text-left">
+          <caption className="sr-only">Outfit, size and price for each person</caption>
+          <thead className="text-[0.95rem] text-ink-soft">
+            <tr className="border-b border-ink"><th className="py-2 pr-3 font-medium">Person</th><th className="py-2 pr-3 font-medium">Outfit</th><th className="py-2 pr-3 font-medium">Size</th><th className="py-2 text-right font-medium">Price</th></tr>
+          </thead>
+          <tbody>
+            {rows.map(({ m, dress, layer, price }) => (
+              <tr key={m.id} className="border-b border-rule align-top">
+                <th scope="row" className="py-3 pr-3 font-semibold">{m.name}</th>
+                <td className="py-3 pr-3">{outfitName(dress, layer)}</td>
+                <td className="py-3 pr-3">{m.size}</td>
+                <td className="py-3 text-right tabular-nums">{money(price)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr><th scope="row" colSpan={3} className="py-4 text-left font-semibold">{missing.length ? `Total for ${rows.length} of ${party.members.length}` : "Total"}</th><td className="py-4 text-right text-lg font-bold tabular-nums">{money(total)}</td></tr></tfoot>
+        </table>
+      ) : null}
+      {missing.length ? (
+        <div className="mt-6 border border-control bg-white p-4 sm:p-5">
+          <h3 className="font-semibold">Not in the order yet</h3>
+          <ul className="mt-2 grid gap-2">
+            {open.map(({ m, dress, layer, ok }) => <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="font-medium">{m.name}</span><span className="text-ink-soft">last tried {outfitName(dress, layer)}</span><VerdictChip verdict={ok} /></li>)}
+            {waiting.map((m) => <li key={m.id}><span className="font-medium">{m.name}</span> <span className="text-ink-soft">is still in the fitting</span></li>)}
+          </ul>
+        </div>
+      ) : null}
+      <p className="mt-4 max-w-[62ch] text-[0.95rem] text-ink-soft">Sizes are the ones people entered. A try-on can&apos;t tell you whether a size will fit.</p>
     </section>
   );
 }
