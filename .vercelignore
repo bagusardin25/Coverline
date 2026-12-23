@@ -1,0 +1,8 @@
+# Internal notes and local evidence stay off Vercel
+/*.md
+/evidence
+/tests
+/.claude
+.env*
+/studio
+/scripts/blender

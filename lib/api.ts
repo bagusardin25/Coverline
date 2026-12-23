@@ -1,0 +1,37 @@
+import { mockApi } from "@/mocks/api";
+import { httpApi } from "./http-api";
+import type { CoverageLine, Garment, Measurement, Member, ModelId, NextStep, PublicParty, Render, Size, Verdicts } from "./types";
+
+export interface NewMember {
+  name: string;
+  size: Size;
+  line: CoverageLine;
+  sharePreview: boolean;
+  consent: true;
+  model: ModelId;
+}
+
+/** Matches PRD §8 one to one. */
+export interface CoverlineApi {
+  getCatalog(): Promise<Garment[]>;
+  createParty(input: { garmentId: string; title: string }): Promise<{ token: string; organizerPath: string; memberPath: string }>;
+  getParty(token: string): Promise<PublicParty>;
+  addMember(token: string, input: NewMember): Promise<Member>;
+  uploadPhoto(memberId: string, photo: File | null): Promise<void>;
+  startRender(memberId: string, input: { garmentId: string; parentRenderId?: string }): Promise<Render>;
+  getRender(id: string): Promise<Render>;
+  /** The finished picture, for its owner. null when the preview is only drawn. */
+  getImage(render: Render): Promise<Blob | null>;
+  saveCheck(renderId: string, m: Measurement): Promise<{ verdicts: Verdicts; next: NextStep }>;
+  setSharing(memberId: string, share: boolean): Promise<void>;
+  deleteMember(memberId: string): Promise<void>;
+}
+
+/** This build can make real try-ons. Visitors without a code still get simulated parties, and so does the demo. */
+export const LIVE_BUILD = process.env.NEXT_PUBLIC_USE_MOCK === "false";
+
+/** Parties on the server have long links. The ones kept in a browser have short ones. */
+export const isLive = (token: string) => LIVE_BUILD && token.length > 12;
+
+export const apiFor = (token: string): CoverlineApi => (isLive(token) ? httpApi : mockApi);
+export const newPartyApi = (live: boolean): CoverlineApi => (live ? httpApi : mockApi);
