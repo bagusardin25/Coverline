@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 const LONG = readFileSync(new URL("../public/models/hana.jpg", import.meta.url));
 const HOST = "api.clothsyai.fabricvton.com", real = globalThis.fetch;
 const uploads = new Map(), jobs = new Map();
-let credits = 20, n = 0;
+let credits = 20, n = 0, last = "";
 const json = (body, status = 200) => Response.json(body, { status });
 const DELAY = Number(process.env.FAKE_SECONDS ?? 5) * 1000;
 
@@ -29,13 +29,16 @@ globalThis.fetch = async (input, init = {}) => {
     if (!known) {
       credits--;
       const under = body.personImageUrl ? jobs.get(body.personImageUrl.split("/").at(-1))?.picture : uploads.get(body.personImageId);
-      jobs.set(`job-${++n}`, { id: `job-${n}`, key, at: Date.now(), picture: /^long-sleeve/i.test(body.title ?? "") ? LONG : under });
+      // The id carries its start time, so a second server with its own copy of this file can follow the same try-on.
+      last = `job-${Date.now()}-${++n}`;
+      jobs.set(last, { id: last, key, at: Date.now(), picture: /^long-sleeve/i.test(body.title ?? "") ? LONG : under });
       console.log(`[fake clothsy] try-on ${n}: ${body.title}`);
     }
-    const j = known ?? jobs.get(`job-${n}`);
+    const j = known ?? jobs.get(last);
     return json({ id: j.id, status: "pending", pollUrl: `/api/v1/tryons/${j.id}` }, 202);
   }
-  const job = jobs.get(path.split("/").at(-1));
+  const id = path.split("/").at(-1), started = /^job-(\d+)-\d+$/.exec(id)?.[1];
+  const job = jobs.get(id) ?? (started && { id, at: Number(started), picture: LONG });
   if (job && path.startsWith("/tryons/")) return Date.now() - job.at < DELAY ? json({ id: job.id, status: "pending", resultUrl: null }) : json({ id: job.id, status: "success", resultUrl: `https://${HOST}/i/${job.id}` });
   if (job && url.pathname.startsWith("/i/")) return new Response(job.picture, { headers: { "content-type": "image/jpeg" } });
   return json({ error: "NOT_FOUND", code: "NOT_FOUND" }, 404);
