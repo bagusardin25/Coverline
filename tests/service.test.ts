@@ -52,6 +52,15 @@ describe("one try-on", () => {
     expect(fake.jobs).toHaveLength(1);
   });
 
+  it("makes one try-on when the same click arrives twice at once", async () => {
+    const { fake, store, svc, join } = setup();
+    const { token } = await party(svc), me = await join(token);
+    const all = await Promise.all(Array.from({ length: 6 }, () => svc.startRender(me.id, me.secret, { garmentId: "sena-midi" })));
+    expect(new Set(all.map((r) => r.id)).size).toBe(1);
+    expect(fake.jobs).toHaveLength(1);
+    expect((await store.party((await store.member(me.id))!.partyId))!.tryons).toBe(1);
+  });
+
   it("charges once when Clothsy starts the job but the answer is lost", async () => {
     const { fake, svc, join, settle } = setup();
     const { token } = await party(svc), me = await join(token);

@@ -145,11 +145,13 @@ export class FittingService {
     if (!(await store.takeTryon(party.id, PARTY_LIMITS.tryons))) throw new ApiError("RATE_LIMITED", "This party has used all its try-ons.");
 
     const step = fresh ? 0 : (await store.checksOf(m.id)).length;
-    const r: RenderRec = {
+    const mine: RenderRec = {
       id: newId(), memberId: m.id, step, garmentId: parent ? parent.garmentId : g.id, layerId: g.kind === "layer" ? g.id : null, parentId: parent?.id ?? null,
       key: `cl-${base}-${same.length}`, status: "queued", clothsyId: null, attempts: 0, createdAt: this.now(), startedAt: null, polledAt: 0, finishedAt: null, seenAt: this.now(), resultUrl: null, message: null,
     };
-    await store.putRender(r);
+    const r = await store.addRender(mine);
+    // The same click reached two servers. The first one counts.
+    if (r.id !== mine.id) await store.returnTryon(party.id);
     return this.view(await this.advance(r));
   }
 

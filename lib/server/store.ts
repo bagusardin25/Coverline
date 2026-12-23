@@ -43,6 +43,8 @@ export interface Store {
   rendersOf(memberId: string): Promise<RenderRec[]>;
   /** Renders waiting for a start whose owner asked since `seenSince`, oldest first, across all parties. */
   queue(seenSince: number): Promise<RenderRec[]>;
+  /** Adds a try-on, or gives back the one this person already has under the same key. */
+  addRender(r: RenderRec): Promise<RenderRec>;
   /** Writes about a try-on are dropped once its owner is gone. The same goes for checks and images. */
   putRender(r: RenderRec): Promise<void>;
   checksOf(memberId: string): Promise<CheckRec[]>;
@@ -92,6 +94,11 @@ export class MemoryStore implements Store {
   async render(id: string) { return copy(this.jobs.get(id) ?? null); }
   async rendersOf(memberId: string) { return copy([...this.jobs.values()].filter((r) => r.memberId === memberId).sort(byAge)); }
   async queue(seenSince: number) { return copy([...this.jobs.values()].filter((r) => r.status === "queued" && r.seenAt >= seenSince).sort(byAge)); }
+  async addRender(r: RenderRec) {
+    const same = [...this.jobs.values()].find((x) => x.memberId === r.memberId && x.key === r.key);
+    if (!same) await this.putRender(r);
+    return copy(same ?? r);
+  }
   async putRender(r: RenderRec) { if (this.people.has(r.memberId)) this.jobs.set(r.id, copy(r)); }
   async checksOf(memberId: string) { return copy([...this.checks.values()].filter((c) => c.memberId === memberId).sort((a, b) => a.step - b.step)); }
   async putCheck(c: CheckRec) { if (this.jobs.has(c.renderId)) this.checks.set(c.renderId, copy(c)); }
