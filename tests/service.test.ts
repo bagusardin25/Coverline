@@ -346,7 +346,7 @@ describe("privacy", () => {
     const r = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret);
     fake.tick(15 * 24 * 3_600_000);
     await expect(svc.getParty(token)).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await party(svc);
+    await svc.cleanUp();
     expect(await store.member(me.id)).toBeNull();
     expect(await store.image(r.id)).toBeNull();
   });

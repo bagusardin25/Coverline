@@ -76,11 +76,13 @@ export class FittingService {
 
   async createParty(input: { garmentId: string; title: string }): Promise<{ token: string }> {
     if (this.garment(input.garmentId).kind !== "dress") throw new ApiError("BAD_REQUEST", "Pick a dress to start with.");
-    await this.d.store.expireParties(this.now() - KEEP_FOR);
     const token = newToken();
     await this.d.store.addParty({ id: newId(), tokenHash: sha(token), title: input.title, garmentId: input.garmentId, createdAt: this.now(), tryons: 0 });
     return { token };
   }
+
+  /** Runs once a day. Keeps the promise on the privacy page. */
+  async cleanUp() { await this.d.store.expireParties(this.now() - KEEP_FOR); }
 
   async getParty(token: string): Promise<PublicParty> {
     const party = await this.partyFor(token);

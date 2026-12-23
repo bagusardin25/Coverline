@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { GET } from "@/app/api/cron/cleanup/route";
 import { liveReady, requireAccess } from "@/lib/server/instance";
 
 const ask = (code?: string) => () => requireAccess(new Request("https://coverline.test", { headers: code ? { "x-access-code": code } : {} }));
@@ -31,4 +32,15 @@ describe("when live try-on is on", () => {
     set({ ...all, DATABASE_URL: "", POSTGRES_URL: "postgres://x" }); expect(liveReady()).toBe(true);
   });
   it("runs from memory on a developer's own machine", () => { set({ NODE_ENV: "development", CLOTHSY_API_KEY: "k" }); expect(liveReady()).toBe(true); });
+});
+
+describe("the daily clean-up", () => {
+  const call = (auth?: string) => GET(new Request("https://coverline.test/api/cron/cleanup", { headers: auth ? { authorization: auth } : {} }));
+  it("refuses anyone without the secret, also when no secret was set", async () => {
+    vi.stubEnv("CRON_SECRET", "");
+    expect((await call("Bearer ")).status).toBe(401);
+    vi.stubEnv("CRON_SECRET", "a-long-test-secret");
+    expect((await call()).status).toBe(401);
+    expect((await call("Bearer wrong")).status).toBe(401);
+  });
 });
