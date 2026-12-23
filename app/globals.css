@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+/* The film comes in two shapes. Upright screens get the tall one, everything else the wide one.
+   Upright tablets show less of its height, so the headline there fits on one line under the four of them. */
+@custom-variant tall (@media (max-aspect-ratio: 1/1));
+@custom-variant tablet (@media (min-aspect-ratio: 2/3) and (max-aspect-ratio: 1/1));
+@custom-variant broad (@media not (max-aspect-ratio: 1/1));
+
+@theme {
+  --color-paper: #f3f5f1;
+  --color-stage: #dde5dc;
+  --color-ink: #17211d;
+  --color-ink-soft: #55615b;
+  --color-rule: #c6d0c7;
+  --color-control: #7e8a84;
+  --color-chalk: #2140c9;
+  --color-chalk-deep: #18309b;
+  --color-short: #b3261e;
+  --color-short-tint: #fbe9e7;
+  --color-close: #7f5200;
+  --color-close-tint: #faefd6;
+  --color-covered: #17693f;
+  --color-covered-tint: #e2f2e8;
+  --color-unknown: #4b5661;
+  --color-unknown-tint: #e9ecee;
+  --font-display: var(--font-bodoni), "Bodoni MT", Didot, serif;
+  --font-sans: var(--font-hanken), system-ui, sans-serif;
+  --color-night: #1c1318;
+  --color-night-soft: #c9b9c2;
+}
+
+:root {
+  --bar: 4.5rem;
+  /* A long, even glide: quick to answer, slow to come to rest. */
+  --ease-luxe: cubic-bezier(0.22, 0.8, 0.16, 1);
+  --ease-draw: cubic-bezier(0.62, 0, 0.12, 1);
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); line-height: 1.5; }
+  h1, h2 { font-family: var(--font-display); font-weight: 500; line-height: 1.02; letter-spacing: -0.015em; text-wrap: balance; font-optical-sizing: none; font-variation-settings: "opsz" 20; }
+  .font-display { font-optical-sizing: none; font-variation-settings: "opsz" 20; }
+  p { text-wrap: pretty; }
+  :focus-visible { outline: 3px solid var(--color-chalk); outline-offset: 3px; }
+  button:not(:disabled), select, label:has(input[type="checkbox"]), label:has(input[type="radio"]) { cursor: pointer; }
+}
+
+@layer components {
+  .btn { position: relative; isolation: isolate; overflow: clip; display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem; min-height: 52px; padding: 0.75rem 1.75rem; font-weight: 500; text-align: center; transition: color 500ms var(--ease-luxe), border-color 500ms var(--ease-luxe), background-color 300ms; }
+  /* On hover a second colour is drawn across, left to right, and leaves the same way. */
+  .btn::before { content: ""; position: absolute; inset: -1px; z-index: -1; background: var(--fill); transform: scaleX(0); transform-origin: right; transition: transform 620ms var(--ease-draw); }
+  .btn-primary { background: var(--color-ink); color: #fff; --fill: var(--color-chalk); }
+  .btn-secondary { border: 1px solid var(--color-control); color: var(--color-ink); --fill: var(--color-ink); }
+  .btn-light { background: #fff; color: var(--color-ink); --fill: var(--color-chalk); }
+  @media (hover: hover) {
+    .btn:hover:not(:disabled)::before { transform: scaleX(1); transform-origin: left; }
+    .btn-secondary:hover:not(:disabled), .btn-light:hover:not(:disabled) { color: #fff; border-color: var(--color-ink); }
+  }
+  .btn:active:not(:disabled) { transform: scale(0.985); }
+  .btn:disabled { background: var(--color-unknown-tint); color: var(--color-unknown); border-color: transparent; cursor: not-allowed; }
+  .line-link { display: inline-flex; align-items: center; background: linear-gradient(currentColor, currentColor) 0 calc(50% + 0.78em) / 100% 1px no-repeat; transition: background-size 600ms var(--ease-draw); }
+  @media (hover: hover) { .line-link:hover { animation: redraw 1000ms var(--ease-draw); } }
+  .field { min-height: 48px; width: 100%; border: 1px solid var(--color-control); background: #fff; padding: 0.5rem 0.875rem; font-size: 1rem; }
+  .link { color: var(--color-chalk); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .link:hover { text-decoration-thickness: 2px; }
+
+  .range { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; cursor: grab; }
+  .range:focus-visible { outline-offset: -5px; border-radius: 22px; }
+  .range::-webkit-slider-runnable-track { height: 1px; background: var(--track, var(--color-chalk)); }
+  .range::-moz-range-track { height: 1px; background: var(--track, var(--color-chalk)); }
+  .range::-webkit-slider-thumb { -webkit-appearance: none; margin-top: -12px; width: 25px; height: 25px; border-radius: 50%; background: #fff; border: 1.5px solid var(--track, var(--color-chalk)); box-shadow: inset 0 0 0 7px #fff, inset 0 0 0 13px var(--track, var(--color-chalk)); transition: transform 400ms var(--ease-luxe); }
+  .range:active::-webkit-slider-thumb { transform: scale(1.18); }
+  .range::-moz-range-thumb { width: 19px; height: 19px; border-radius: 50%; background: #fff; border: 1.5px solid var(--track, var(--color-chalk)); }
+
+  .scan { position: absolute; inset-inline: 8%; height: 2px; background: var(--color-chalk); animation: scan 1.3s ease-in-out infinite alternate; }
+}
+
+@layer components {
+  .bar { color: var(--color-ink); background: var(--color-paper); transition: transform 700ms var(--ease-luxe), background-color 500ms, color 500ms; }
+  .bar[data-over="true"] { color: #fff; background: transparent; }
+  .bar[data-over="true"] :focus-visible { outline-color: #fff; }
+  .bar[data-away="true"] { transform: translateY(-101%); }
+
+  .drawer { position: fixed; inset: 0 auto 0 0; margin: 0; width: min(36rem, 100vw); max-width: none; height: 100dvh; max-height: none; overflow: auto; background: var(--color-paper); color: var(--color-ink); clip-path: inset(0 100% 0 0); transition: clip-path 760ms var(--ease-draw), overlay 760ms allow-discrete, display 760ms allow-discrete; }
+  .drawer[open] { clip-path: inset(0 0 0 0); }
+  .drawer::backdrop { background: rgb(18 26 21 / 0.55); opacity: 0; transition: opacity 760ms, overlay 760ms allow-discrete, display 760ms allow-discrete; }
+  .drawer[open]::backdrop { opacity: 1; }
+  @starting-style { .drawer[open] { clip-path: inset(0 100% 0 0); } .drawer[open]::backdrop { opacity: 0; } }
+  .drawer[open] .drawer-line { animation: rise 900ms var(--ease-luxe) var(--delay, 0ms) both; }
+
+  .film { --color-chalk: #ffffff; }
+  .film .btn { --fill: #2140c9; }
+  .film-open { animation: open 2200ms var(--ease-luxe) both; }
+  /* Each line of the title comes up from behind its own edge. */
+  .line { display: block; overflow: clip; padding-block: 0.06em 0.16em; margin-bottom: -0.16em; }
+  .line > span { display: inline-block; animation: up 1250ms var(--ease-luxe) var(--delay, 0ms) both; }
+  .settle { animation: rise 1000ms var(--ease-luxe) var(--delay, 0ms) both; }
+
+  [data-reveal] { transition: opacity 1000ms var(--ease-luxe) var(--delay, 0ms), transform 1200ms var(--ease-luxe) var(--delay, 0ms); }
+  [data-reveal="wait"] { opacity: 0; transform: translateY(44px); }
+  .mark { overflow: clip; }
+  .mark[data-reveal] { opacity: 1; transform: none; }
+  .mark[data-reveal] > * { transition: transform 1600ms var(--ease-luxe); }
+  .mark[data-reveal="wait"] > * { transform: translateY(86%); }
+
+  .page-heading { animation: rise 1000ms var(--ease-luxe) both; }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(26px); } }
+@keyframes up { from { transform: translateY(112%); } }
+@keyframes open { from { transform: scale(1.09); } }
+@keyframes redraw { 0% { background-size: 100% 1px; background-position: 100% calc(50% + 0.78em); } 45% { background-size: 0 1px; background-position: 100% calc(50% + 0.78em); } 46% { background-size: 0 1px; background-position: 0 calc(50% + 0.78em); } 100% { background-size: 100% 1px; background-position: 0 calc(50% + 0.78em); } }
+@keyframes scan { from { top: 12%; } to { top: 94%; } }
+
+/* Between pages: the old one sinks back, the new one is drawn up over it. */
+::view-transition-group(root) { animation-duration: 700ms; }
+::view-transition-old(.page) { animation: page-out 700ms var(--ease-draw) both; }
+::view-transition-new(.page) { animation: page-in 900ms var(--ease-luxe) both; }
+@keyframes page-out { to { opacity: 0; transform: translateY(-24px); } }
+@keyframes page-in { from { opacity: 0; transform: translateY(40px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .scan { top: 50%; }
+  *, *::before, *::after { animation-delay: 0ms !important; transition-delay: 0ms !important; }
+  [data-reveal="wait"], .mark[data-reveal="wait"] > * { opacity: 1; transform: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
