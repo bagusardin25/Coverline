@@ -19,6 +19,8 @@ A wedding party picks one dress from one photo of one model. Then the replies st
 
 Try-on tools answer "how does it look on me?" Coverline answers "does it work for all of us?"
 
+Made for HackTheFashion Global'26, in the **Fashion for Everyone** track.
+
 ## Watch a group get sorted
 
 <a href="https://coverline-one.vercel.app/p/demo"><img src="docs/images/party.webp" alt="The demo party changes from '2 of 4 covered' to 'Everyone is covered'. Aisyah moves to a longer dress and Priya to longer sleeves, in the same fabric. Hannah stays behind a curtain because she keeps her preview private." width="100%"></a>
@@ -61,7 +63,7 @@ flowchart LR
 
 1. **One link for the group.** Everyone joins from their own phone, with their own photo or a model we made up.
 2. **Your line.** Drag it on your own photo: arms, legs and neck. You can also ask for your hair to stay covered.
-3. **Try-on, then check.** A body model running in the browser finds where skin starts on each limb and compares that with your line.
+3. **Try-on, then check.** The first try-on starts as soon as you agree to use your photo, so it's often ready by the time your lines are set. A body model running in the browser finds where skin starts on each limb and compares that with your line.
 4. **Fix and check again.** The next try-on comes from what the last one showed.
 5. **Other fabrics.** The same readings rank the rest of the store for the whole group.
 6. **One order.** The group ends with one list of who gets which cut, in which size.
@@ -96,7 +98,7 @@ A whole group shares one account and its limits, so there's a queue: first come,
 - Consent is asked for when you pick a photo of yourself, and the server refuses a photo without it. Borrowing a model needs none.
 - Someone who keeps their preview private is left out of the fabric ranking, unless they choose to be counted. Then the group sees which fabrics suit them, not which cut.
 - Location and camera details are removed on your phone before a photo is sent.
-- We don't keep your photo. Results are deleted after 14 days, or as soon as you ask: open your invite link again and choose "Delete my data".
+- We don't keep your photo. Results are deleted after 14 days, or as soon as you ask: open your invite link again and choose "Delete my data". Only timings and right-or-wrong counts stay, with nothing that points to you.
 - Coverline never calls an outfit modest or immodest. It only checks the line you set.
 
 ## What's real and what isn't
@@ -104,7 +106,7 @@ A whole group shares one account and its limits, so there's a queue: first come,
 | Part | Status |
 |---|---|
 | Clothsy AI try-ons | Live, for parties started with a code. Labelled "AI-generated try-on" |
-| Coverage check on a photo (MediaPipe, in the browser) | Live. Accuracy not measured yet |
+| Coverage check on a photo (MediaPipe, in the browser) | Live. After each fitting we ask the person whether it got it right, and show the count on the [Proof page](https://coverline-one.vercel.app/proof) |
 | Fix planner, queue, credit guard | Live and tested |
 | Guesses about dresses nobody has tried on | Live. Checked against one real try-on so far |
 | Shared storage (Supabase Postgres) | Live and tested |
@@ -114,7 +116,7 @@ A whole group shares one account and its limits, so there's a queue: first come,
 ## Honest limits
 
 - A try-on shows look and coverage. It can't tell you whether a size will fit.
-- We've made too few real try-ons for speed or accuracy figures. The first new one on the live site took 28 seconds from click to answer.
+- Our speed and accuracy figures come from very few real try-ons. The [Proof page](https://coverline-one.vercel.app/proof) counts them live and says how many each figure is based on.
 - Three of the seven dresses have no product photo yet, so real try-ons leave them out.
 
 ## Run it yourself
@@ -140,6 +142,7 @@ For real try-ons, copy `.env.example` to `.env`, add your Clothsy key and run `n
 | [`lib/body-map.ts`](lib/body-map.ts), [`components/TryOnPhoto.tsx`](components/TryOnPhoto.tsx) | The lines and bare skin drawn on a photo |
 | [`lib/planner.ts`](lib/planner.ts), [`lib/verdict.ts`](lib/verdict.ts) | The rules: what counts as covered, and what to try next |
 | [`lib/predict.ts`](lib/predict.ts) | What one try-on says about the rest of the store |
+| [`lib/proof.ts`](lib/proof.ts) | The figures on the Proof page, and what we keep to work them out |
 | [`lib/three`](lib/three) | The live 3D figures and their cloth (three.js) |
 | [`db/schema.sql`](db/schema.sql) | Tables, and the limited role the app signs in with |
 | [`scripts/blender`](scripts/blender) | The scripts that build the film, faces and garments |
