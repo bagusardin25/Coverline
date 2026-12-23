@@ -73,7 +73,15 @@ export interface FittingStep {
   render: Render;
   verdicts: Verdicts;
   next: NextStep;
+  /** null for try-ons checked before we kept this. */
+  reading: Measurement | null;
 }
+
+/** yes: tried on and covered. The rest are worked out from another try-on. */
+export type Guess = "yes" | "likely" | "maybe" | "no";
+
+/** How the best cut of one cloth would do on someone. The cut is null when they keep it private. */
+export interface Fit { family: string; garmentId: string | null; layerId: string | null; guess: Guess }
 
 export interface Member {
   id: string;
@@ -82,6 +90,8 @@ export interface Member {
   model: ModelId;
   line: CoverageLine;
   sharePreview: boolean;
+  /** Lets the group see which cloths would suit them, while the preview stays private. */
+  shareFit: boolean;
   steps: FittingStep[];
 }
 
@@ -112,6 +122,8 @@ export interface PublicMember {
   /** null when the owner keeps it private. */
   line: CoverageLine | null;
   steps: PublicStep[];
+  /** null when they haven't finished a try-on, or don't want to be counted. */
+  fits: Fit[] | null;
 }
 
 export interface PublicParty extends Omit<Party, "members"> {

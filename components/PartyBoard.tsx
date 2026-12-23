@@ -6,8 +6,9 @@ import { apiFor } from "@/lib/api";
 import { describeLine, explain, money, outfitName } from "@/lib/parts";
 import type { PublicMember, PublicParty, PublicStep } from "@/lib/types";
 import { garment } from "@/mocks/catalog";
+import { ClothPicks } from "./ClothPicks";
 import { Figure3D, Stage3D } from "./Stage3D";
-import { CopyButton, GeneratedTag, SimulatedTag, VerdictChip } from "./ui";
+import { CopyButton, crowd, GeneratedTag, SimulatedTag, VerdictChip } from "./ui";
 
 type Stage = "lines" | "first" | "final";
 const STAGES: { id: Stage; name: string }[] = [
@@ -121,14 +122,14 @@ export function PartyBoard({ token }: { token: string }) {
         <section aria-label="The party" className="relative -mx-5 mt-8 bg-stage pt-10 sm:-mx-8 lg:-mx-12">
           <Stage3D className="-mt-10 pt-10">
           {simulated || party.isDemo ? <SimulatedTag className="absolute -top-10 left-0" /> : null}
-          <ul className="grid grid-cols-2 gap-x-2 gap-y-10 px-3 pb-10 sm:px-8 md:grid-cols-4 md:gap-x-6 lg:px-12">
+          <ul className={crowd(party.members.length)}>
             {party.members.map((m) => <Person key={m.id} member={m} stage={stage} />)}
           </ul>
           </Stage3D>
         </section>
       )}
 
-      {done.length > 0 && stage === "final" && !playing ? <OrderList party={party} members={done} /> : null}
+      {done.length > 0 && stage === "final" && !playing ? <><OrderList party={party} members={done} /><ClothPicks party={party} /></> : null}
     </div>
   );
 }

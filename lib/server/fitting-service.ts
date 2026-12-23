@@ -5,13 +5,14 @@ import {
 import { ApiError } from "@/lib/errors";
 import { planNext } from "@/lib/planner";
 import { toPublicParty } from "@/lib/public";
+import type { Sharing } from "@/lib/api";
 import type { CoverageLine, Garment, Measurement, Member, ModelId, NextStep, PublicParty, Render, Size, Verdicts } from "@/lib/types";
 import { judge } from "@/lib/verdict";
 import type { Image, MemberRec, PartyRec, RenderRec, Store } from "./store";
 
 /** Bump when the request we send changes, so old idempotency keys stop matching. */
 const PIPELINE = "1";
-export const CONSENT_VERSION = "2026-12-23";
+export const CONSENT_VERSION = "2026-12-23.2";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 /** What the privacy page promises. */
@@ -88,7 +89,7 @@ export class FittingService {
     const party = await this.partyFor(token);
     const people = await this.d.store.members(party.id);
     const members = await Promise.all(people.map((m) => this.fullMember(m, (r) => `/api/renders/${r.id}/image?t=${encodeURIComponent(token)}`)));
-    return toPublicParty({ token, title: party.title, garmentId: party.garmentId, isDemo: false, members });
+    return toPublicParty({ token, title: party.title, garmentId: party.garmentId, isDemo: false, members }, this.d.catalog);
   }
 
   async join(token: string, input: JoinInput): Promise<{ member: Member; secret: string }> {
@@ -98,15 +99,15 @@ export class FittingService {
     const secret = newToken();
     const rec: MemberRec = {
       id: newId(), partyId: party.id, secretHash: sha(secret), name: input.name, size: input.size, model: input.model, line: input.line,
-      sharePreview: input.sharePreview, consentAt: this.now(), consentVersion: CONSENT_VERSION, createdAt: this.now(), photo: null,
+      sharePreview: input.sharePreview, shareFit: false, consentAt: this.now(), consentVersion: CONSENT_VERSION, createdAt: this.now(), photo: null,
     };
     await this.d.store.addMember(rec);
     return { member: await this.fullMember(rec), secret };
   }
 
-  async setSharing(memberId: string, secret: string, share: boolean) {
+  async setSharing(memberId: string, secret: string, { sharePreview, shareFit }: Sharing) {
     await this.owner(memberId, secret);
-    await this.d.store.updateMember(memberId, { sharePreview: share });
+    await this.d.store.updateMember(memberId, { ...(sharePreview === undefined ? {} : { sharePreview }), ...(shareFit === undefined ? {} : { shareFit }) });
   }
 
   async remove(memberId: string, secret: string) {
@@ -179,8 +180,13 @@ export class FittingService {
     const member = await this.owner(r.memberId, secret);
     if (r.status !== "success") throw new ApiError("BAD_REQUEST", "This try-on isn't finished yet.");
     const verdicts = judge(m, member.line);
-    const next = planNext({ catalog, garmentId: r.garmentId, layerId: r.layerId, line: member.line, verdicts, fixes: r.step });
-    await store.putCheck({ renderId, memberId: member.id, step: r.step, verdicts, next });
+    const [checks, renders] = await Promise.all([store.checksOf(member.id), store.rendersOf(member.id)]);
+    const worn = [...checks.filter((c) => c.renderId !== renderId), { renderId, reading: m }].flatMap((c) => {
+      const of = renders.find((x) => x.id === c.renderId);
+      return of ? [{ garmentId: of.garmentId, layerId: of.layerId, reading: c.reading }] : [];
+    });
+    const next = planNext({ catalog, garmentId: r.garmentId, layerId: r.layerId, line: member.line, verdicts, fixes: r.step, worn });
+    await store.putCheck({ renderId, memberId: member.id, step: r.step, verdicts, next, reading: m });
     return { verdicts, next };
   }
 
@@ -347,9 +353,9 @@ export class FittingService {
     const steps = await Promise.all(checks.map(async (c) => {
       const r = (await this.d.store.render(c.renderId))!;
       const render = await this.view(r);
-      return { render: imageUrl ? { ...render, imageUrl: imageUrl(r) } : render, verdicts: c.verdicts, next: c.next };
+      return { render: imageUrl ? { ...render, imageUrl: imageUrl(r) } : render, verdicts: c.verdicts, next: c.next, reading: c.reading };
     }));
-    return { id: m.id, name: m.name, size: m.size, model: m.model, line: m.line, sharePreview: m.sharePreview, steps };
+    return { id: m.id, name: m.name, size: m.size, model: m.model, line: m.line, sharePreview: m.sharePreview, shareFit: m.shareFit, steps };
   }
 
   private garment(id: string): Garment {

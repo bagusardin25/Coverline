@@ -27,7 +27,7 @@ export const VERDICT_NAME: Record<Verdict, string> = {
   cant_tell: "Can't tell",
 };
 
-const list = (items: string[]) =>
+export const list = (items: string[]) =>
   items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
 /** One sentence that says what the check found. */
@@ -42,4 +42,6 @@ export function explain(name: string, v: Verdicts): string {
 }
 
 export const outfitName = (dress: Garment, layer: Garment | null) => (layer ? `${dress.name} + ${layer.name}` : dress.name);
+/** The cuts of one cloth share their first name: Sena Midi and Sena Long are both Sena. */
+export const clothName = (family: string) => family.charAt(0).toUpperCase() + family.slice(1);
 export const money = (n: number) => `$${n}`;

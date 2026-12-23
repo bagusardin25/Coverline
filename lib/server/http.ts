@@ -42,7 +42,7 @@ export const body = {
     sharePreview: z.boolean(),
     consent: z.boolean(),
   }),
-  sharing: z.object({ sharePreview: z.boolean() }),
+  sharing: z.object({ sharePreview: z.boolean().optional(), shareFit: z.boolean().optional() }),
   render: z.object({ garmentId: z.string().max(40), parentRenderId: z.string().max(40).optional() }),
   check: z.object({ arm: reading, leg: reading, neck: reading, hairVisible: z.boolean().nullable() }),
 };

@@ -295,9 +295,24 @@ describe("privacy", () => {
     expect(JSON.stringify(hidden)).not.toContain(r.id);
     await expect(svc.getImage(r.id, { token })).rejects.toMatchObject({ code: "NOT_FOUND" });
 
-    await svc.setSharing(me.id, me.secret, true);
+    await svc.setSharing(me.id, me.secret, { sharePreview: true });
     expect((await svc.getParty(token)).members[0]).toMatchObject({ line: LINE, steps: [{ verdicts: { arm: "short" } }] });
     expect((await svc.getImage(r.id, { token })).bytes).toEqual(RESULT_BYTES);
+  });
+
+  it("counts someone in the group's choice only when they say so, and never names the cut", async () => {
+    const { svc, join, settle } = setup();
+    const { token } = await party(svc), me = await join(token), fits = async () => (await svc.getParty(token)).members[0]!.fits;
+    const r = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret);
+    await svc.saveCheck(r.id, me.secret, { arm: 0.3, leg: 0.75, neck: 1, hairVisible: false });
+    expect(await fits()).toBeNull();
+
+    await svc.setSharing(me.id, me.secret, { shareFit: true });
+    expect((await fits())!.find((f) => f.family === "sena")).toEqual({ family: "sena", garmentId: null, layerId: null, guess: "likely" });
+    expect((await svc.getParty(token)).members[0]).toMatchObject({ line: null, steps: [{ verdicts: null, imageUrl: null }] });
+
+    await svc.setSharing(me.id, me.secret, { sharePreview: true });
+    expect((await fits())!.find((f) => f.family === "sena")).toMatchObject({ garmentId: "sena-long", guess: "likely" });
   });
 
   it("keeps people out of each other's fittings", async () => {

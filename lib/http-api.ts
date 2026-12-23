@@ -61,6 +61,6 @@ export const httpApi: CoverlineApi = {
     return res.blob();
   },
   saveCheck: (id, m) => call(`/renders/${id}/check`, json("POST", m, ownerHeaders(ownerOf.get(id) ?? ""))),
-  setSharing: (memberId, sharePreview) => call(`/members/${memberId}`, json("PATCH", { sharePreview }, ownerHeaders(memberId))),
+  setSharing: (memberId, change) => call(`/members/${memberId}`, json("PATCH", change, ownerHeaders(memberId))),
   deleteMember: (memberId) => call(`/members/${memberId}`, { method: "DELETE", headers: ownerHeaders(memberId) }),
 };

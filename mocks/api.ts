@@ -59,7 +59,7 @@ export const mockApi: CoverlineApi = {
     await wait(200);
     const party = partyOf(load(), token);
     if (!party) throw new ApiError("NOT_FOUND", "We can't find this party. The link may be incomplete or expired.");
-    return toPublicParty(party);
+    return toPublicParty(party, CATALOG);
   },
 
   async addMember(token, input) {
@@ -67,7 +67,7 @@ export const mockApi: CoverlineApi = {
     if (!input.consent) throw new ApiError("CONSENT_REQUIRED", "Consent is needed before a photo can be used.");
     const s = load(), party = partyOf(s, token);
     if (!party) throw new ApiError("NOT_FOUND", "We can't find this party.");
-    const member: Member = { id: id(), name: input.name, size: input.size, model: input.model, line: input.line, sharePreview: input.sharePreview, steps: [] };
+    const member: Member = { id: id(), name: input.name, size: input.size, model: input.model, line: input.line, sharePreview: input.sharePreview, shareFit: false, steps: [] };
     party.members.push(member);
     s.parties[token] = party;
     save(s);
@@ -115,16 +115,17 @@ export const mockApi: CoverlineApi = {
     const s = load(), r = s.renders[renderId];
     if (!r) throw new ApiError("NOT_FOUND", "This preview has been deleted.");
     const { member } = findMember(s, r.memberId);
-    const verdicts = judge(sim() === "unsure" ? { ...m, arm: null } : m, member.line);
-    const next = planNext({ catalog: CATALOG, garmentId: r.garmentId, layerId: r.layerId, line: member.line, verdicts, fixes: member.steps.length });
-    member.steps.push({ render: { ...r }, verdicts, next });
+    const reading = sim() === "unsure" ? { ...m, arm: null } : m, verdicts = judge(reading, member.line);
+    const worn = [...member.steps.map((x) => ({ garmentId: x.render.garmentId, layerId: x.render.layerId, reading: x.reading })), { garmentId: r.garmentId, layerId: r.layerId, reading }];
+    const next = planNext({ catalog: CATALOG, garmentId: r.garmentId, layerId: r.layerId, line: member.line, verdicts, fixes: member.steps.length, worn });
+    member.steps.push({ render: { ...r }, verdicts, next, reading });
     save(s);
     return { verdicts, next };
   },
 
-  async setSharing(memberId, share) {
+  async setSharing(memberId, change) {
     const s = load();
-    findMember(s, memberId).member.sharePreview = share;
+    Object.assign(findMember(s, memberId).member, change);
     save(s);
   },
 

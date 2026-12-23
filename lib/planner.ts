@@ -1,3 +1,4 @@
+import { onThisPerson, type Worn } from "./predict";
 import type { CoverageLine, Garment, NextStep, Verdicts } from "./types";
 import { COVERED_SLACK, failing, overall } from "./verdict";
 
@@ -16,8 +17,10 @@ export function planNext(input: {
   line: CoverageLine;
   verdicts: Verdicts;
   fixes: number;
+  /** Everything they've tried on so far. With it, the next pick goes by their body instead of the store's figures. */
+  worn?: Worn[];
 }): NextStep {
-  const { catalog, garmentId, layerId, line, verdicts, fixes } = input;
+  const { garmentId, layerId, line, verdicts, fixes } = input, catalog = input.worn ? onThisPerson(input.catalog, input.worn).catalog : input.catalog;
   if (overall(verdicts) === "covered") return { action: "done", reason: "Nothing shows past the line." };
 
   const parts = failing(verdicts);

@@ -14,7 +14,7 @@ import { KnobFace } from "./Knob";
 const StageContext = createContext<Stage | null>(null), FlatContext = createContext(false);
 
 /** Wraps a section whose figures should be drawn in 3D. The canvas sits behind the content. It's only made once the section is near, and it goes again when the section is far behind, because every canvas holds on to a lot of memory. */
-export function Stage3D({ children, className = "" }: { children: ReactNode; className?: string }) {
+export function Stage3D({ children, className = "", explain = false }: { children: ReactNode; className?: string; /** Says so when drawings take over, for places where people just saw or picked the 3D ones. */ explain?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage | null>(null), [flat, setFlat] = useState(false);
   useEffect(() => {
@@ -49,6 +49,7 @@ export function Stage3D({ children, className = "" }: { children: ReactNode; cla
   return (
     <div ref={box} className={`relative ${className}`}>
       <FlatContext value={flat}><StageContext value={stage}><div className="relative">{children}</div></StageContext></FlatContext>
+      {flat && explain ? <p className="px-4 pb-5 pt-2 text-center text-[0.95rem] text-ink-soft">This browser can&apos;t show our 3D figures, so these are drawings. The result is the same.</p> : null}
     </div>
   );
 }

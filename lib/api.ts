@@ -11,6 +11,9 @@ export interface NewMember {
   model: ModelId;
 }
 
+/** What the group may see. Leaving one out keeps it as it was. */
+export interface Sharing { sharePreview?: boolean; shareFit?: boolean }
+
 /** Matches PRD §8 one to one. */
 export interface CoverlineApi {
   getCatalog(): Promise<Garment[]>;
@@ -23,7 +26,7 @@ export interface CoverlineApi {
   /** The finished picture, for its owner. null when the preview is only drawn. */
   getImage(render: Render): Promise<Blob | null>;
   saveCheck(renderId: string, m: Measurement): Promise<{ verdicts: Verdicts; next: NextStep }>;
-  setSharing(memberId: string, share: boolean): Promise<void>;
+  setSharing(memberId: string, change: Sharing): Promise<void>;
   deleteMember(memberId: string): Promise<void>;
 }
 

@@ -64,6 +64,11 @@ create table if not exists coverline.checks (
 );
 create index if not exists checks_member on coverline.checks (member_id);
 
+-- Added later, so databases that already have these tables get them too. Older code ignores both.
+-- reading: how far each limb was covered, as numbers. share_fit: this person agreed to be counted when the group picks a cloth.
+alter table coverline.checks add column if not exists reading jsonb;
+alter table coverline.members add column if not exists share_fit boolean not null default false;
+
 -- Byte for byte as Clothsy made them, so the AI content label stays inside.
 create table if not exists coverline.images (
   render_id text primary key references coverline.renders on delete cascade,

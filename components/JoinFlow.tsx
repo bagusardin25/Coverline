@@ -260,7 +260,7 @@ export function JoinFlow({ token }: { token: string }) {
           heading={heading} name={name.trim()} model={figure} line={line} steps={steps} event={event} finished={finished} failure={failure}
           viewed={viewed} setViewed={setViewed} sharing={sharing} token={token} startDress={dress.id}
           live={live} pictures={pictures} before={photo?.url ?? (live ? asset(MODELS[figure].photo!) : null)} beforeName={photo ? "Your photo" : "Before"}
-          onShare={(v) => { setSharing(v); if (member) void api.setSharing(member.id, v); }}
+          onShare={(v) => { setSharing(v); if (member) void api.setSharing(member.id, { sharePreview: v }); }}
           onRetry={() => (failure?.code === "PERSON_PHOTO_REJECTED" ? go(1) : void start(member))}
           onDelete={async () => { if (member) await api.deleteMember(member.id); setDeleted(true); }}
         />
