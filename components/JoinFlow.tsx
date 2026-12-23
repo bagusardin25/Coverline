@@ -9,6 +9,7 @@ import { ApiError } from "@/lib/errors";
 import { runFitting, type FittingEvent } from "@/lib/fitting";
 import { explain, outfitName } from "@/lib/parts";
 import { PhotoProblem, preparePhoto } from "@/lib/photo";
+import type { BodyMap } from "@/lib/body-map";
 import type { CoverageLine, FittingStep, LimbPart, Measurement, Member, ModelId, PublicParty, Render, Size } from "@/lib/types";
 import { overall } from "@/lib/verdict";
 import { garment } from "@/mocks/catalog";
@@ -16,7 +17,8 @@ import { MODELS } from "@/mocks/people";
 import { simulateMeasurement } from "@/mocks/simulate";
 import { LineControls } from "./LineControls";
 import { Figure3D, Stage3D } from "./Stage3D";
-import { GeneratedTag, SimulatedTag, VerdictChip } from "./ui";
+import { TryOnPhoto } from "./TryOnPhoto";
+import { SimulatedTag, VerdictChip } from "./ui";
 
 const SIZES: Size[] = ["XS", "S", "M", "L", "XL", "XXL"];
 const STEPS = ["About you", "Your photo", "Your line", "Your fitting"];
@@ -43,8 +45,10 @@ export function JoinFlow({ token }: { token: string }) {
   const [sharing, setSharing] = useState(false);
   const [deleted, setDeleted] = useState(false);
   /** Finished try-ons, by render. Kept as local addresses, because the pictures only open with this person's own key. */
-  const [pictures, setPictures] = useState<Record<string, string>>({});
+  const [pictures, setPictures] = useState<Record<string, { url: string; map: BodyMap | null }>>({});
   const opened = useRef<string[]>([]);
+  /** The photo you're about to use, with your lines on it. Found before anything is sent, so an unusable photo costs no credit. */
+  const [outline, setOutline] = useState<{ url: string; map: BodyMap | null; state: "looking" | "ready" | "failed" } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const abort = useRef<AbortController | null>(null);
 
@@ -53,6 +57,24 @@ export function JoinFlow({ token }: { token: string }) {
     const urls = opened.current;
     return () => { abort.current?.abort(); urls.forEach((u) => URL.revokeObjectURL(u)); };
   }, [token]);
+  useEffect(() => {
+    if (!live || step !== 2) return;
+    let current = true;
+    setOutline(null);
+    void (async () => {
+      const file = await photoToSend();
+      if (!file || !current) return;
+      const url = URL.createObjectURL(file);
+      opened.current.push(url);
+      setOutline({ url, map: null, state: "looking" });
+      const { map } = await (await import("@/lib/measure")).readPicture(file);
+      if (!current) return;
+      if (map && (map.limbs.armL || map.limbs.armR) && (map.limbs.legL || map.limbs.legR)) return setOutline({ url, map, state: "ready" });
+      setPhotoError("We couldn't see one person from head to feet in this photo. Stand a little further back and try another one.");
+      go(1);
+    })().catch(() => { if (current) setOutline({ url: "", map: null, state: "failed" }); });
+    return () => { current = false; };
+  }, [live, step]);
   // The check needs about 26 MB of models. Fetching them while people fill in their details means nobody waits for it later.
   useEffect(() => { if (live && step >= 1 && !isSlow()) void import("@/lib/measure").then((m) => m.loadModels()).catch(() => {}); }, [live, step]);
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
@@ -98,8 +120,12 @@ export function JoinFlow({ token }: { token: string }) {
     if (!picture) return simulateMeasurement(garment(r.garmentId), r.layerId ? garment(r.layerId) : null, figure);
     const url = URL.createObjectURL(picture);
     opened.current.push(url);
-    setPictures((all) => ({ ...all, [r.id]: url }));
-    try { return await (await import("@/lib/measure")).measureTryOn(picture); }
+    setPictures((all) => ({ ...all, [r.id]: { url, map: null } }));
+    try {
+      const { measurement, map } = await (await import("@/lib/measure")).readPicture(picture);
+      setPictures((all) => ({ ...all, [r.id]: { url, map } }));
+      return measurement;
+    }
     catch (e) { console.error(e); throw new ApiError("FAILED", "Your try-on is ready, but the check didn't load. Try again, it won't cost another try-on."); }
   }
 
@@ -202,10 +228,17 @@ export function JoinFlow({ token }: { token: string }) {
             <h1 ref={heading} tabIndex={-1} className="text-[clamp(2.3rem,6vw,4.4rem)] outline-none">Where&apos;s your line?</h1>
             <p className="mt-3 text-lg text-ink-soft">Drag each line to where you want to be covered. The group only sees your lines if you share your preview.</p>
           </div>
+          {live && outline?.state !== "failed" ? (
+            <div className="md:order-1 md:row-span-2">
+              {!outline ? <div className="mx-auto aspect-[2/3] w-full max-w-[min(100%,48vh)] bg-stage" /> : <TryOnPhoto className="mx-auto w-full max-w-[min(100%,48vh)]" src={outline.url} alt={photo ? "Your photo with your lines on it" : "The model's photo with your lines on it"} map={outline.map} line={line} onLineChange={setPart} busy={outline.state === "looking"} />}
+              <p role="status" className="mt-3 min-h-6 text-center text-[0.95rem] text-ink-soft">{outline?.state === "ready" ? "" : "Finding your outline. This stays on your phone."}</p>
+            </div>
+          ) : (
           <Stage3D className="bg-stage pt-8 md:order-1 md:row-span-2">
             <SimulatedTag className="absolute -top-8 left-0" />
             <Figure3D model={figure} line={line} onLineChange={setPart} label="Figure with your coverage lines" className="mx-auto h-[50vh] md:h-[min(68vh,680px)] md:!aspect-auto md:w-full" />
           </Stage3D>
+          )}
           <div className="md:order-3">
             <LineControls line={line} parts={scarf ? ["arm", "leg"] : ["arm", "leg", "neck"]} onChange={setPart} />
             {scarf || photo ? (
@@ -226,7 +259,7 @@ export function JoinFlow({ token }: { token: string }) {
         <Fitting
           heading={heading} name={name.trim()} model={figure} line={line} steps={steps} event={event} finished={finished} failure={failure}
           viewed={viewed} setViewed={setViewed} sharing={sharing} token={token} startDress={dress.id}
-          live={live} pictures={pictures} before={photo?.url ?? (live ? asset(MODELS[figure].photo!) : null)}
+          live={live} pictures={pictures} before={photo?.url ?? (live ? asset(MODELS[figure].photo!) : null)} beforeName={photo ? "Your photo" : "Before"}
           onShare={(v) => { setSharing(v); if (member) void api.setSharing(member.id, v); }}
           onRetry={() => (failure?.code === "PERSON_PHOTO_REJECTED" ? go(1) : void start(member))}
           onDelete={async () => { if (member) await api.deleteMember(member.id); setDeleted(true); }}
@@ -241,7 +274,7 @@ function Fitting(p: {
   name: string; model: ModelId; line: CoverageLine; steps: FittingStep[]; event: FittingEvent | null; finished: boolean;
   failure: { message: string; code: string } | null; viewed: number | null; setViewed: (n: number) => void;
   sharing: boolean; token: string; startDress: string;
-  live: boolean; pictures: Record<string, string>; before: string | null;
+  live: boolean; pictures: Record<string, { url: string; map: BodyMap | null }>; before: string | null; beforeName: string;
   onShare: (v: boolean) => void; onRetry: () => void; onDelete: () => void;
 }) {
   const [asking, setAsking] = useState(false);
@@ -283,12 +316,12 @@ function Fitting(p: {
       </div>
 
       {p.live && p.before ? (
-        <figure className="relative self-start overflow-clip bg-stage md:col-start-1 md:row-span-2 md:row-start-1">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={picture ?? p.before} alt={picture && dress ? `You in ${outfitName(dress, layer)}, made by AI` : "The photo we're using"} className="mx-auto max-h-[78vh] w-auto" />
-          {picture ? <GeneratedTag className="absolute left-0 top-0" /> : null}
-          {busy ? <span aria-hidden className="scan" /> : null}
-        </figure>
+        <TryOnPhoto
+          className="mx-auto w-full max-w-[min(100%,52vh)] self-start md:col-start-1 md:row-span-2 md:row-start-1"
+          before={picture ? p.before : null} beforeName={p.beforeName} src={picture?.url ?? p.before} generated={!!picture}
+          alt={picture && dress ? `You in ${outfitName(dress, layer)}, made by AI. ${shown ? explain("you", shown.verdicts) : ""}` : "The photo we're using"}
+          map={shown ? picture?.map : null} line={p.line} verdicts={shown?.verdicts ?? null} busy={busy}
+        />
       ) : (
       <Stage3D className="overflow-hidden bg-stage pt-8 md:col-start-1 md:row-span-2 md:row-start-1">
         <SimulatedTag className="absolute -top-8 left-0" />

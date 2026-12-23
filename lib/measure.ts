@@ -2,6 +2,7 @@
 
 import type { ImageSegmenter, PoseLandmarker } from "@mediapipe/tasks-vision";
 import { CLASS, JOINT, readBody, type ClassAt, type Landmark, type Reading } from "./measure-core";
+import { mapBody, type BodyMap } from "./body-map";
 import type { Measurement } from "./types";
 
 const MODELS = "https://storage.googleapis.com/mediapipe-models";
@@ -48,7 +49,7 @@ function classMap(segmenter: ImageSegmenter, image: CanvasImageSource, b: Box): 
 }
 
 export type Crop = "whole" | "half" | "limb";
-export interface Detail { reading: Reading | null; pose: Landmark[]; maps: { arms: ClassAt; legs: ClassAt; head: ClassAt } | null; ms: number }
+export interface Detail { reading: Reading | null; map: BodyMap | null; pose: Landmark[]; maps: { arms: ClassAt; legs: ClassAt; head: ClassAt } | null; ms: number }
 
 /** Reads how far a person is covered in an image. `reading` is null when no single body was found. */
 export async function measureImage(image: HTMLImageElement | ImageBitmap, crop: Crop = "whole"): Promise<Detail> {
@@ -56,7 +57,7 @@ export async function measureImage(image: HTMLImageElement | ImageBitmap, crop: 
   const t0 = performance.now();
   const w = "naturalWidth" in image ? image.naturalWidth : image.width, h = "naturalHeight" in image ? image.naturalHeight : image.height;
   const found = finder.detect(image).landmarks[0];
-  if (!found) return { reading: null, pose: [], maps: null, ms: performance.now() - t0 };
+  if (!found) return { reading: null, map: null, pose: [], maps: null, ms: performance.now() - t0 };
   const pose = found.map((p) => ({ x: p.x * w, y: p.y * h, visibility: p.visibility ?? 0 }));
   const pick = (...j: number[]) => j.map((i) => pose[i]!);
   const J = JOINT;
@@ -74,15 +75,16 @@ export async function measureImage(image: HTMLImageElement | ImageBitmap, crop: 
     const mid = (pose[J.shoulderL]!.x + pose[J.shoulderR]!.x) / 2, leftIsRight = pose[J.shoulderL]!.x > mid;
     maps = { arms: (x, y) => ((x > mid) === leftIsRight ? l(x, y) : r(x, y)), legs: classMap(segmenter, image, lower), head: classMap(segmenter, image, boxAround([headTop, ...pick(J.shoulderL, J.shoulderR)], 0.1)) };
   }
-  return { reading: readBody(pose, maps), pose, maps, ms: performance.now() - t0 };
+  const reading = readBody(pose, maps);
+  return { reading, map: mapBody(pose, maps, reading, w, h), pose, maps, ms: performance.now() - t0 };
 }
 
-/** Reads a finished try-on. When no single body is found, every part comes back unread, and the check won't guess. */
-export async function measureTryOn(picture: Blob): Promise<Measurement> {
+/** Reads a photo or a finished try-on. When no single body is found, every part comes back unread, and the check won't guess. */
+export async function readPicture(picture: Blob): Promise<{ measurement: Measurement; map: BodyMap | null }> {
   const image = await createImageBitmap(picture);
   try {
     // Two crops, not one: on a real try-on, a small gap of skin under a headscarf was lost at full-body size.
-    const { reading: r } = await measureImage(image, "half");
-    return { arm: r?.arm ?? null, leg: r?.leg ?? null, neck: r?.neck ?? null, hairVisible: r?.hairVisible ?? null };
+    const { reading: r, map } = await measureImage(image, "half");
+    return { map, measurement: { arm: r?.arm ?? null, leg: r?.leg ?? null, neck: r?.neck ?? null, hairVisible: r?.hairVisible ?? null } };
   } finally { image.close(); }
 }
