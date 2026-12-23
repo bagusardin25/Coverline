@@ -50,7 +50,7 @@ function Bench({ src, crop }: { src: string; crop: Crop }) {
   }, [src, crop]);
   const r = d?.reading;
   return (
-    <figure data-bench={`${src}|${crop}`} data-result={d ? JSON.stringify({ arm: r?.arm, leg: r?.leg, neck: r?.neck, hair: r?.hairShare, sides: r?.sides, ms: Math.round(d.ms) }) : error || undefined}>
+    <figure data-bench={`${src}|${crop}`} data-map={d?.map && crop === "half" ? JSON.stringify(d.map) : undefined} data-result={d ? JSON.stringify({ arm: r?.arm, leg: r?.leg, neck: r?.neck, hair: r?.hairShare, sides: r?.sides, ms: Math.round(d.ms) }) : error || undefined}>
       <canvas ref={canvas} />
       <figcaption className="text-xs">{crop}: {error || (r ? `arm ${fmt(r.arm)} leg ${fmt(r.leg)} neck ${fmt(r.neck)} hair ${fmt(r.hairShare)} · ${Math.round(d!.ms)} ms` : d ? "no body" : "…")}</figcaption>
     </figure>

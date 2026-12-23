@@ -9,6 +9,7 @@ import type { Slot, Stage } from "@/lib/three/stage";
 import type { CoverageLine, Garment, LimbPart, ModelId, Verdicts } from "@/lib/types";
 import { MODELS } from "@/mocks/people";
 import { Croquis } from "./Croquis";
+import { KnobFace } from "./Knob";
 
 const StageContext = createContext<Stage | null>(null), FlatContext = createContext(false);
 
@@ -118,9 +119,7 @@ export function Figure3D({ model, dress = null, layer = null, line = null, verdi
       {drawn && onLineChange && line && !curtain ? parts.map((k) => (
         <span key={k} ref={(el) => { knobs.current[k] = el; }} aria-hidden title={`Drag: ${stopName(k, line[k])}`} {...pull(k)}
           className="absolute left-0 top-0 -ml-[22px] -mt-[22px] grid size-11 cursor-ns-resize touch-none place-items-center">
-          <span className="grid size-[26px] place-items-center rounded-full border-[1.5px] bg-white shadow-[0_1px_6px_rgb(23_33_29/0.18)] transition-transform duration-300 hover:scale-110" style={{ borderColor: verdicts ? `var(--color-${verdicts[k] === "cant_tell" ? "unknown" : verdicts[k]})` : "var(--color-chalk)" }}>
-            <svg viewBox="0 0 10 14" className="h-[11px]" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"><path d="M2 5L5 2L8 5M2 9L5 12L8 9" /></svg>
-          </span>
+          <KnobFace colour={verdicts ? `var(--color-${verdicts[k] === "cant_tell" ? "unknown" : verdicts[k]})` : "var(--color-chalk)"} />
         </span>
       )) : null}
     </div>

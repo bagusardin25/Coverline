@@ -3,6 +3,7 @@ import { Collection } from "@/components/Collection";
 import { CurtainScene } from "@/components/CurtainScene";
 import { HeroFilm } from "@/components/HeroFilm";
 import { HeroFitting } from "@/components/HeroFitting";
+import { RealFitting } from "@/components/RealFitting";
 import { Reveal } from "@/components/Reveal";
 import { ScrollStory } from "@/components/ScrollStory";
 import { Statement } from "@/components/Statement";
@@ -16,6 +17,7 @@ export default function Home() {
       </div>
       <HeroFitting />
       <ScrollStory />
+      <RealFitting />
       <Collection />
       <CurtainScene />
       <section aria-labelledby="start" className="relative z-10 bg-paper px-5 py-[20vh] text-center sm:px-8">
