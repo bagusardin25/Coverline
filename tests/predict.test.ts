@@ -112,6 +112,14 @@ describe("someone in a headscarf", () => {
     expect(planNext({ catalog: storeFor(true), garmentId: "sena-midi", layerId: null, line, verdicts, fixes: 0, worn })).toMatchObject({ action: "swap", garmentId: "sena-long" });
     expect(outfitsFor(CATALOG, [step("sena-midi", reading, line)], line)!.find((o) => o.garmentId === "sena-long")!.guess).toBe("likely");
   });
+  it("was right about the real Sena Long before it was made", () => {
+    const first = real("sena-midi"), before = outfitsFor(CATALOG, [step("sena-midi", first, line)], line)!.find((o) => o.garmentId === "sena-long")!;
+    expect(before).toMatchObject({ guess: "likely", layerId: null });
+    expect(overall(judge(real("sena-long"), line))).toBe("covered");
+    expect(overall(judge(first, line))).toBe("short");
+    // The jacket only ever helped the arms.
+    expect(judge(real("sena-midi-jacket"), line)).toMatchObject({ arm: "covered", leg: "short", neck: "short" });
+  });
   it("agrees with what we read from the real try-on", () => {
     expect(real("sena-midi").scarfFrom).toBeCloseTo(real("sena-midi-jacket").scarfFrom!, 1);
     expect(real("sena-midi").scarfFrom!).toBeGreaterThan(real("sena-midi").neck!);

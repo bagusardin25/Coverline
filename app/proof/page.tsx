@@ -50,7 +50,7 @@ export default async function ProofPage() {
       <p className="mt-4 max-w-[62ch] text-ink-soft">All on 23 December 2026. The people in them are AI-generated.</p>
 
       <h2 className="mt-16 text-[clamp(1.8rem,3.6vw,2.6rem)]">Predicting the next dress</h2>
-      <p className="mt-4 max-w-[62ch]">What we read from the first of those try-ons predicted the second to within 5% of the length of each limb. That&apos;s one person, so it&apos;s a good sign and not a result.</p>
+      <p className="mt-4 max-w-[62ch]">What we read from the first of those try-ons predicted the second to within 5% of the length of each limb. Later we also predicted that a longer dress would cover the same person, and the try-on agreed. That&apos;s one person, so it&apos;s a good sign and not a result.</p>
 
       <h2 className="mt-16 text-[clamp(1.8rem,3.6vw,2.6rem)]">How the check decides</h2>
       <p className="mt-4 max-w-[62ch]">For each limb we find how far down it&apos;s covered and compare that with the person&apos;s line. Up to {COVERED_SLACK * 100}% of the limb&apos;s length short still counts as covered, and up to {CLOSE_SLACK * 100}% is a close call. Anything more isn&apos;t covered. These limits are first guesses, and we&apos;ll set them again from what people tell us.</p>
