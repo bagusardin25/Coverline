@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { CoverlineApi } from "@/lib/api";
 import { runFitting } from "@/lib/fitting";
 import { FittingService, LIMITS, PARTY_LIMITS, VISITOR_LIMITS, type JoinInput } from "@/lib/server/fitting-service";
-import { MemoryStore } from "@/lib/server/store";
 import type { CoverageLine, Measurement, Render } from "@/lib/types";
 import { CATALOG, garment } from "@/mocks/catalog";
+import { emptyDb, newStore, onPostgres } from "./db";
 import { FakeClothsy, RESULT_BYTES } from "./fake-clothsy";
 
 const LINE: CoverageLine = { arm: 1, leg: 1, neck: 0.4, hair: false };
@@ -13,7 +13,7 @@ const photo = (n = 1) => ({ bytes: new Uint8Array([0xff, 0xd8, n]), type: "image
 const ALL: Measurement = { arm: 1, leg: 1, neck: 1, hairVisible: false };
 
 function setup(over: { creditReserve?: number } = {}) {
-  const fake = new FakeClothsy(), store = new MemoryStore();
+  const fake = new FakeClothsy(), store = newStore();
   const svc = new FittingService({
     store, clothsy: fake.client(), catalog: CATALOG, now: () => fake.now, fetch: fake.fetch as typeof fetch,
     loadGarmentPhoto: async (g) => ({ bytes: new TextEncoder().encode(g.id), type: "image/jpeg" }), ...over,
@@ -29,6 +29,7 @@ function setup(over: { creditReserve?: number } = {}) {
   };
   return { fake, store, svc, join, settle };
 }
+beforeEach(emptyDb);
 const party = (svc: FittingService, garmentId = "sena-midi") => svc.createParty({ garmentId, title: "Test party" });
 
 describe("one try-on", () => {
@@ -52,6 +53,15 @@ describe("one try-on", () => {
     expect(fake.jobs).toHaveLength(1);
   });
 
+  it("makes one try-on when the same click arrives twice at once", async () => {
+    const { fake, store, svc, join } = setup();
+    const { token } = await party(svc), me = await join(token);
+    const all = await Promise.all(Array.from({ length: 6 }, () => svc.startRender(me.id, me.secret, { garmentId: "sena-midi" })));
+    expect(new Set(all.map((r) => r.id)).size).toBe(1);
+    expect(fake.jobs).toHaveLength(1);
+    expect((await store.party((await store.member(me.id))!.partyId))!.tryons).toBe(1);
+  });
+
   it("charges once when Clothsy starts the job but the answer is lost", async () => {
     const { fake, svc, join, settle } = setup();
     const { token } = await party(svc), me = await join(token);
@@ -71,6 +81,18 @@ describe("one try-on", () => {
     expect(r.status).toBe("failed");
     expect(r.message).not.toContain("GARMENT_REJECTED");
     expect(fake.credits).toBe(100);
+  });
+
+  it("shares a try-on between two people with the same photo, but never one that has expired", async () => {
+    const { fake, svc, join, settle } = setup();
+    const wear = async () => { const { token } = await party(svc), me = await join(token, 7); return settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret); };
+    fake.now = Math.ceil(fake.now / (20 * 3_600_000)) * 20 * 3_600_000;
+    expect((await wear()).status).toBe("success");
+    fake.tick(19 * 3_600_000);
+    expect((await wear()).status).toBe("success");
+    expect(fake.credits).toBe(99);
+    for (const hours of [2, 25, 30]) { fake.tick(hours * 3_600_000); expect((await wear()).status).toBe("success"); }
+    expect(fake.credits).toBe(96);
   });
 
   it("retries a failed try-on under a new key after the refund", async () => {
@@ -111,8 +133,10 @@ describe("a whole group on one account", () => {
     let renders = await Promise.all(people.map((p) => svc.startRender(p.id, p.secret, { garmentId: "sena-midi" })));
     expect(fake.jobs).toHaveLength(LIMITS.start);
     renders = await Promise.all(renders.map((r, n) => svc.getRender(r.id, people[n]!.secret)));
-    expect(renders.map((r) => r.status)).toEqual(people.map((_, n) => (n < LIMITS.start ? "rendering" : "queued")));
-    expect(renders.at(-1)!.queuePosition).toBe(30 - LIMITS.start);
+    expect(renders.filter((r) => r.status === "rendering")).toHaveLength(LIMITS.start);
+    expect(Math.max(...renders.map((r) => r.queuePosition ?? 0))).toBe(30 - LIMITS.start);
+    // Everyone here asked in the same millisecond. With a real database, people right at the cut-off may trade places.
+    if (!onPostgres) expect(renders.map((r) => r.status)).toEqual(people.map((_, n) => (n < LIMITS.start ? "rendering" : "queued")));
 
     for (let i = 0; i < 200 && renders.some((r) => r.status !== "success"); i++) {
       fake.tick(2_500);
@@ -122,7 +146,7 @@ describe("a whole group on one account", () => {
     expect(fake.limited).toBe(0);
     expect(fake.jobs).toHaveLength(30);
     expect(fake.credits).toBe(70);
-  });
+  }, 30_000);
 
   it("holds back the credit reserve", async () => {
     const { fake, svc, join } = setup({ creditReserve: 2 });
@@ -131,6 +155,17 @@ describe("a whole group on one account", () => {
     const r = await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" });
     expect(r.status).toBe("failed");
     expect(fake.jobs).toHaveLength(0);
+  });
+});
+
+describe("spending down to the reserve", () => {
+  it("uses every credit above it, also while other try-ons are still running", async () => {
+    const { fake, svc, join } = setup({ creditReserve: 2 });
+    fake.credits = 5;
+    const { token } = await party(svc), started: string[] = [];
+    for (let i = 0; i < 4; i++) { const me = await join(token, i); started.push((await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" })).status); }
+    expect(started).toEqual(["rendering", "rendering", "rendering", "failed"]);
+    expect(fake.credits).toBe(2);
   });
 });
 
@@ -311,7 +346,7 @@ describe("privacy", () => {
     const r = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret);
     fake.tick(15 * 24 * 3_600_000);
     await expect(svc.getParty(token)).rejects.toMatchObject({ code: "NOT_FOUND" });
-    await party(svc);
+    await svc.cleanUp();
     expect(await store.member(me.id)).toBeNull();
     expect(await store.image(r.id)).toBeNull();
   });

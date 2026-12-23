@@ -28,11 +28,12 @@ The integration lives in [`lib/server/fitting-service.ts`](lib/server/fitting-se
 | Part | Status |
 |---|---|
 | Interface, coverage check rules, fix planner | real code, tested |
-| Clothsy AI server code (queue, idempotency, credit guard, chained try-ons) | real code, tested against an in-memory copy of the API |
-| Previews | simulated: 3D figures made in Blender, labelled "Simulated preview" |
-| Coverage reading in the app | simulated from the drawn garment |
-| Coverage reading from a photo (MediaPipe, in the browser) | real code, tried on two AI-generated photos, not connected to the app yet |
-| Real Clothsy AI try-ons | not yet |
+| Clothsy AI server code (queue, idempotency, credit guard, chained try-ons) | real code, live. Tests use an in-memory copy of the API |
+| Shared storage (Supabase Postgres), deleted after 14 days | real code, live |
+| Previews in the demo party and in parties without a code | simulated: 3D figures made in Blender, labelled "Simulated preview" |
+| Coverage reading of a simulated preview | read from the drawn garment |
+| Coverage reading of a real try-on (MediaPipe, in the browser) | real code, live. Accuracy not measured yet |
+| Real Clothsy AI try-ons | live, for parties started with a try-on code. Labelled "AI-generated try-on" |
 | Store, prices and party members | fictional |
 
 ## Honest limits
@@ -46,6 +47,8 @@ npm install
 npm run dev   # http://localhost:3107
 npm test
 npm run verify   # types, tests and production build
+npm run dev:fake # the live screens against a pretend Clothsy API, no key needed
+npm run test:db  # storage tests on a temporary PostgreSQL, needs PostgreSQL installed
 ```
 
 No key is needed while previews are simulated.

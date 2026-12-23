@@ -81,7 +81,8 @@ export async function measureImage(image: HTMLImageElement | ImageBitmap, crop: 
 export async function measureTryOn(picture: Blob): Promise<Measurement> {
   const image = await createImageBitmap(picture);
   try {
-    const { reading: r } = await measureImage(image);
+    // Two crops, not one: on a real try-on, a small gap of skin under a headscarf was lost at full-body size.
+    const { reading: r } = await measureImage(image, "half");
     return { arm: r?.arm ?? null, leg: r?.leg ?? null, neck: r?.neck ?? null, hairVisible: r?.hairVisible ?? null };
   } finally { image.close(); }
 }

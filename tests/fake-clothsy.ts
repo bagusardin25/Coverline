@@ -57,7 +57,7 @@ export class FakeClothsy {
       if (body.consent !== true) return err(403, "CONSENT_REQUIRED");
       const known = this.jobs.find((j) => j.key === key);
       const queued = this.nextStartErrors.shift();
-      if (known) return Response.json({ id: known.id, status: "pending", pollUrl: `/api/v1/tryons/${known.id}` }, { status: 202 });
+      if (known) return Response.json({ id: known.id, status: this.now - known.startedAt < this.renderMs ? "pending" : "success", pollUrl: `/api/v1/tryons/${known.id}` }, { status: 202 });
       if (queued && queued.code !== "LOST_RESPONSE") return err(queued.status, queued.code);
       if (!this.slot("start", 12)) return err(429, "RATE_LIMITED");
       for (const id of [body.personImageId, body.garmentImageId]) if (id && (this.uploads.get(id) ?? 0) <= this.now) return err(400, "INVALID_IMAGE_ID");
@@ -80,6 +80,7 @@ export class FakeClothsy {
       return Response.json({ id: job.id, status: "success", resultUrl: `${this.resultHost}/i/${job.id}` });
     }
     if (url.pathname.startsWith("/i/")) await this.beforeResult?.();
+    if (url.pathname.startsWith("/i/") && this.now - this.jobs.find((j) => url.pathname.endsWith(`/${j.id}`))!.startedAt > 24 * 3_600_000) return err(404, "NOT_FOUND");
     if (url.pathname.startsWith("/i/")) return new Response(RESULT_BYTES, { headers: { "content-type": "image/jpeg" } });
     return err(404, "NOT_FOUND");
   };

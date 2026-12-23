@@ -11,5 +11,7 @@ const next = createRequire(import.meta.url).resolve("next/dist/bin/next"), env =
 if (process.argv.includes("--fake")) Object.assign(env, {
   NODE_OPTIONS: `--import=${pathToFileURL(fileURLToPath(new URL("./fake-clothsy.mjs", import.meta.url)))}`,
   CLOTHSY_API_KEY: "clothsy_live_fake", LIVE_ACCESS_CODE: "fake-code", CLOTHSY_CREDIT_RESERVE: "2",
+  // Kept in memory, so pretend parties never mix with real ones.
+  DATABASE_URL: "", POSTGRES_URL: "",
 });
 spawn(process.execPath, [next, "dev", "-p", process.env.PORT ?? "3107"], { env, stdio: "inherit" }).on("exit", (code) => process.exit(code ?? 0));
