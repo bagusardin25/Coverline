@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { requireAccess } from "@/lib/server/instance";
+import { liveReady, requireAccess } from "@/lib/server/instance";
 
 const ask = (code?: string) => () => requireAccess(new Request("https://coverline.test", { headers: code ? { "x-access-code": code } : {} }));
 afterEach(() => vi.unstubAllEnvs());
@@ -20,4 +20,15 @@ describe("the live try-on code", () => {
     vi.stubEnv("NODE_ENV", "development"); vi.stubEnv("LIVE_ACCESS_CODE", "");
     expect(ask()).not.toThrow();
   });
+});
+
+describe("when live try-on is on", () => {
+  const set = (env: Record<string, string>) => { for (const k of ["NODE_ENV", "CLOTHSY_API_KEY", "DATABASE_URL", "POSTGRES_URL", "LIVE_ACCESS_CODE"]) vi.stubEnv(k, env[k] ?? ""); };
+  const all = { NODE_ENV: "production", CLOTHSY_API_KEY: "k", DATABASE_URL: "postgres://x", LIVE_ACCESS_CODE: "c" };
+  it("needs a key, a database and a code in production", () => {
+    set(all); expect(liveReady()).toBe(true);
+    for (const missing of ["CLOTHSY_API_KEY", "DATABASE_URL", "LIVE_ACCESS_CODE"]) { set({ ...all, [missing]: "" }); expect(liveReady(), missing).toBe(false); }
+    set({ ...all, DATABASE_URL: "", POSTGRES_URL: "postgres://x" }); expect(liveReady()).toBe(true);
+  });
+  it("runs from memory on a developer's own machine", () => { set({ NODE_ENV: "development", CLOTHSY_API_KEY: "k" }); expect(liveReady()).toBe(true); });
 });

@@ -5,15 +5,29 @@ import { Clothsy } from "clothsy-ai";
 import { ApiError } from "@/lib/errors";
 import { CATALOG } from "@/mocks/catalog";
 import { FittingService } from "./fitting-service";
+import { connect, PostgresStore } from "./postgres-store";
 import { MemoryStore } from "./store";
 
 const held = globalThis as typeof globalThis & { __coverline?: FittingService };
 
-/** One service per server process. Memory storage only suits a single process, so stage 2 moves it to Postgres. */
+/** Ours, or the name Vercel's Supabase integration uses. */
+const databaseUrl = () => process.env.DATABASE_URL || process.env.POSTGRES_URL;
+
+/**
+ * Live try-on needs a key and, in production, a database and a code. Memory only suits one process, and a public
+ * site has many, so a party would vanish between two phones.
+ */
+export function liveReady(): boolean {
+  if (!process.env.CLOTHSY_API_KEY) return false;
+  return process.env.NODE_ENV !== "production" || (!!databaseUrl() && !!process.env.LIVE_ACCESS_CODE);
+}
+
+/** One service per server process. */
 export function service(): FittingService {
-  if (!process.env.CLOTHSY_API_KEY) throw new ApiError("LIVE_OFF", "Live try-on isn't switched on here. The demo party still works.");
+  if (!liveReady()) throw new ApiError("LIVE_OFF", "Live try-on isn't switched on here. The demo party still works.");
+  const url = databaseUrl();
   return (held.__coverline ??= new FittingService({
-    store: new MemoryStore(),
+    store: url ? new PostgresStore(connect(url)) : new MemoryStore(),
     clothsy: new Clothsy(),
     // Clothsy needs a product photo, so a garment without one is never offered as a try-on or a fix.
     catalog: CATALOG.filter((g) => g.photo),

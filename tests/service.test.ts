@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { CoverlineApi } from "@/lib/api";
 import { runFitting } from "@/lib/fitting";
 import { FittingService, LIMITS, PARTY_LIMITS, VISITOR_LIMITS, type JoinInput } from "@/lib/server/fitting-service";
-import { MemoryStore } from "@/lib/server/store";
 import type { CoverageLine, Measurement, Render } from "@/lib/types";
 import { CATALOG, garment } from "@/mocks/catalog";
+import { emptyDb, newStore, onPostgres } from "./db";
 import { FakeClothsy, RESULT_BYTES } from "./fake-clothsy";
 
 const LINE: CoverageLine = { arm: 1, leg: 1, neck: 0.4, hair: false };
@@ -13,7 +13,7 @@ const photo = (n = 1) => ({ bytes: new Uint8Array([0xff, 0xd8, n]), type: "image
 const ALL: Measurement = { arm: 1, leg: 1, neck: 1, hairVisible: false };
 
 function setup(over: { creditReserve?: number } = {}) {
-  const fake = new FakeClothsy(), store = new MemoryStore();
+  const fake = new FakeClothsy(), store = newStore();
   const svc = new FittingService({
     store, clothsy: fake.client(), catalog: CATALOG, now: () => fake.now, fetch: fake.fetch as typeof fetch,
     loadGarmentPhoto: async (g) => ({ bytes: new TextEncoder().encode(g.id), type: "image/jpeg" }), ...over,
@@ -29,6 +29,7 @@ function setup(over: { creditReserve?: number } = {}) {
   };
   return { fake, store, svc, join, settle };
 }
+beforeEach(emptyDb);
 const party = (svc: FittingService, garmentId = "sena-midi") => svc.createParty({ garmentId, title: "Test party" });
 
 describe("one try-on", () => {
@@ -132,8 +133,10 @@ describe("a whole group on one account", () => {
     let renders = await Promise.all(people.map((p) => svc.startRender(p.id, p.secret, { garmentId: "sena-midi" })));
     expect(fake.jobs).toHaveLength(LIMITS.start);
     renders = await Promise.all(renders.map((r, n) => svc.getRender(r.id, people[n]!.secret)));
-    expect(renders.map((r) => r.status)).toEqual(people.map((_, n) => (n < LIMITS.start ? "rendering" : "queued")));
-    expect(renders.at(-1)!.queuePosition).toBe(30 - LIMITS.start);
+    expect(renders.filter((r) => r.status === "rendering")).toHaveLength(LIMITS.start);
+    expect(Math.max(...renders.map((r) => r.queuePosition ?? 0))).toBe(30 - LIMITS.start);
+    // Everyone here asked in the same millisecond. With a real database, people right at the cut-off may trade places.
+    if (!onPostgres) expect(renders.map((r) => r.status)).toEqual(people.map((_, n) => (n < LIMITS.start ? "rendering" : "queued")));
 
     for (let i = 0; i < 200 && renders.some((r) => r.status !== "success"); i++) {
       fake.tick(2_500);
@@ -143,7 +146,7 @@ describe("a whole group on one account", () => {
     expect(fake.limited).toBe(0);
     expect(fake.jobs).toHaveLength(30);
     expect(fake.credits).toBe(70);
-  });
+  }, 30_000);
 
   it("holds back the credit reserve", async () => {
     const { fake, svc, join } = setup({ creditReserve: 2 });
