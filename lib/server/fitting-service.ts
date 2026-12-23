@@ -31,6 +31,11 @@ export const PARTY_LIMITS = { people: 8, tryons: 20 } as const;
 export const VISITOR_LIMITS = { parties: 10, joins: 40 } as const;
 /** Uploaded ids and result URLs last 24 hours. Stop trusting them an hour early. */
 const REUSE_FOR = 23 * HOUR;
+/**
+ * Two people with the very same photo and outfit, like two judges borrowing one model, share a try-on and its credit.
+ * The key changes every 20 hours, so nobody is handed one whose picture has expired at Clothsy.
+ */
+const SHARED_FOR = 20 * HOUR;
 
 const sha = (v: string | Uint8Array) => createHash("sha256").update(v).digest("hex");
 const newToken = () => randomBytes(18).toString("base64url");
@@ -147,7 +152,7 @@ export class FittingService {
     const step = fresh ? 0 : (await store.checksOf(m.id)).length;
     const mine: RenderRec = {
       id: newId(), memberId: m.id, step, garmentId: parent ? parent.garmentId : g.id, layerId: g.kind === "layer" ? g.id : null, parentId: parent?.id ?? null,
-      key: `cl-${base}-${same.length}`, status: "queued", clothsyId: null, attempts: 0, createdAt: this.now(), startedAt: null, polledAt: 0, finishedAt: null, seenAt: this.now(), resultUrl: null, message: null,
+      key: `cl-${base}-${Math.floor(this.now() / SHARED_FOR)}-${same.length}`, status: "queued", clothsyId: null, attempts: 0, createdAt: this.now(), startedAt: null, polledAt: 0, finishedAt: null, seenAt: this.now(), resultUrl: null, message: null,
     };
     const r = await store.addRender(mine);
     // The same click reached two servers. The first one counts.
@@ -241,7 +246,7 @@ export class FittingService {
       const started = this.now();
       const job = await clothsy.tryons.create({ person, garment: garmentRef, title: garment.title, consent: true, idempotencyKey: r.key });
       this.credits = null;
-      return this.save({ ...r, status: "rendering", clothsyId: job.id, startedAt: started, polledAt: started, attempts: r.attempts + 1 });
+      return this.save({ ...r, status: "rendering", clothsyId: job.id, startedAt: started, polledAt: job.status === "pending" ? started : 0, attempts: r.attempts + 1 });
     } catch (e) {
       if (e instanceof RateLimitError || e instanceof SlotBusy) return r;
       // Safe to try again: the same key never starts or charges twice.

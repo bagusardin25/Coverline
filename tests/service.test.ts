@@ -82,6 +82,18 @@ describe("one try-on", () => {
     expect(fake.credits).toBe(100);
   });
 
+  it("shares a try-on between two people with the same photo, but never one that has expired", async () => {
+    const { fake, svc, join, settle } = setup();
+    const wear = async () => { const { token } = await party(svc), me = await join(token, 7); return settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret); };
+    fake.now = Math.ceil(fake.now / (20 * 3_600_000)) * 20 * 3_600_000;
+    expect((await wear()).status).toBe("success");
+    fake.tick(19 * 3_600_000);
+    expect((await wear()).status).toBe("success");
+    expect(fake.credits).toBe(99);
+    for (const hours of [2, 25, 30]) { fake.tick(hours * 3_600_000); expect((await wear()).status).toBe("success"); }
+    expect(fake.credits).toBe(96);
+  });
+
   it("retries a failed try-on under a new key after the refund", async () => {
     const { fake, svc, join, settle } = setup();
     const { token } = await party(svc), me = await join(token);
