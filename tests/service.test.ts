@@ -1,0 +1,318 @@
+import { describe, expect, it } from "vitest";
+import type { CoverlineApi } from "@/lib/api";
+import { runFitting } from "@/lib/fitting";
+import { FittingService, LIMITS, PARTY_LIMITS, VISITOR_LIMITS, type JoinInput } from "@/lib/server/fitting-service";
+import { MemoryStore } from "@/lib/server/store";
+import type { CoverageLine, Measurement, Render } from "@/lib/types";
+import { CATALOG, garment } from "@/mocks/catalog";
+import { FakeClothsy, RESULT_BYTES } from "./fake-clothsy";
+
+const LINE: CoverageLine = { arm: 1, leg: 1, neck: 0.4, hair: false };
+const person = (over: Partial<JoinInput> = {}): JoinInput => ({ name: "Sari", size: "M", model: "maya", line: LINE, sharePreview: false, consent: true, ...over });
+const photo = (n = 1) => ({ bytes: new Uint8Array([0xff, 0xd8, n]), type: "image/jpeg" });
+const ALL: Measurement = { arm: 1, leg: 1, neck: 1, hairVisible: false };
+
+function setup(over: { creditReserve?: number } = {}) {
+  const fake = new FakeClothsy(), store = new MemoryStore();
+  const svc = new FittingService({
+    store, clothsy: fake.client(), catalog: CATALOG, now: () => fake.now, fetch: fake.fetch as typeof fetch,
+    loadGarmentPhoto: async (g) => ({ bytes: new TextEncoder().encode(g.id), type: "image/jpeg" }), ...over,
+  });
+  const join = async (token: string, n = 1, input = person()) => {
+    const { member, secret } = await svc.join(token, input);
+    await svc.uploadPhoto(member.id, secret, photo(n));
+    return { id: member.id, secret };
+  };
+  const settle = async (r: Render, secret: string) => {
+    for (let i = 0; i < 80 && (r.status === "queued" || r.status === "rendering"); i++) { fake.tick(3_000); r = await svc.getRender(r.id, secret); }
+    return r;
+  };
+  return { fake, store, svc, join, settle };
+}
+const party = (svc: FittingService, garmentId = "sena-midi") => svc.createParty({ garmentId, title: "Test party" });
+
+describe("one try-on", () => {
+  it("renders, keeps the bytes untouched, reports latency and spends one credit", async () => {
+    const { fake, svc, join, settle } = setup();
+    const { token } = await party(svc), me = await join(token);
+    const done = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret);
+    expect(done).toMatchObject({ status: "success", source: "live", message: null });
+    expect(done.latencyMs).toBeGreaterThanOrEqual(fake.renderMs);
+    expect((await svc.getImage(done.id, { secret: me.secret })).bytes).toEqual(RESULT_BYTES);
+    expect(fake.credits).toBe(99);
+    expect(fake.jobs[0]!.body).toMatchObject({ consent: true, title: garment("sena-midi").title });
+  });
+
+  it("charges once for a double click", async () => {
+    const { fake, svc, join } = setup();
+    const { token } = await party(svc), me = await join(token);
+    const a = await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" });
+    const b = await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" });
+    expect(b.id).toBe(a.id);
+    expect(fake.jobs).toHaveLength(1);
+  });
+
+  it("charges once when Clothsy starts the job but the answer is lost", async () => {
+    const { fake, svc, join, settle } = setup();
+    const { token } = await party(svc), me = await join(token);
+    fake.nextStartErrors = [{ status: 503, code: "LOST_RESPONSE" }];
+    const first = await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" });
+    expect(first.status).toBe("queued");
+    expect((await settle(first, me.secret)).status).toBe("success");
+    expect(fake.jobs).toHaveLength(1);
+    expect(fake.credits).toBe(99);
+  });
+
+  it("explains a refused garment and spends nothing", async () => {
+    const { fake, svc, join } = setup();
+    const { token } = await party(svc), me = await join(token);
+    fake.nextStartErrors = [{ status: 422, code: "GARMENT_REJECTED" }];
+    const r = await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" });
+    expect(r.status).toBe("failed");
+    expect(r.message).not.toContain("GARMENT_REJECTED");
+    expect(fake.credits).toBe(100);
+  });
+
+  it("retries a failed try-on under a new key after the refund", async () => {
+    const { fake, svc, join, settle } = setup();
+    const { token } = await party(svc), me = await join(token);
+    fake.failNext = 1;
+    const bad = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret);
+    expect(bad).toMatchObject({ status: "failed" });
+    expect(fake.credits).toBe(100);
+    const good = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret);
+    expect(good.status).toBe("success");
+    expect(new Set(fake.jobs.map((j) => j.key)).size).toBe(2);
+  });
+
+  it("asks for another photo when Clothsy can't use this one", async () => {
+    const { fake, svc } = setup();
+    const { token } = await party(svc), { member, secret } = await svc.join(token, person());
+    fake.rejectUpload = true;
+    await expect(svc.uploadPhoto(member.id, secret, photo())).rejects.toMatchObject({ code: "PERSON_PHOTO_REJECTED" });
+  });
+
+  it("won't download a result from an unknown host", async () => {
+    const { fake, svc, join, settle } = setup();
+    const { token } = await party(svc), me = await join(token);
+    fake.resultHost = "https://fabricvton.com.evil.example";
+    const r = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret);
+    expect(r).toMatchObject({ status: "failed", imageUrl: null });
+  });
+});
+
+describe("a whole group on one account", () => {
+  it("queues 30 people without ever hitting Clothsy's limits, in order, at one credit each", async () => {
+    const { fake, svc, join } = setup();
+    const tokens = await Promise.all(Array.from({ length: 5 }, async () => (await party(svc)).token));
+    const people: { id: string; secret: string }[] = [];
+    for (let i = 0; i < 30; i++) { people.push(await join(tokens[i % 5]!, i)); fake.tick(2_500); }
+    fake.tick(60_000);
+    let renders = await Promise.all(people.map((p) => svc.startRender(p.id, p.secret, { garmentId: "sena-midi" })));
+    expect(fake.jobs).toHaveLength(LIMITS.start);
+    renders = await Promise.all(renders.map((r, n) => svc.getRender(r.id, people[n]!.secret)));
+    expect(renders.map((r) => r.status)).toEqual(people.map((_, n) => (n < LIMITS.start ? "rendering" : "queued")));
+    expect(renders.at(-1)!.queuePosition).toBe(30 - LIMITS.start);
+
+    for (let i = 0; i < 200 && renders.some((r) => r.status !== "success"); i++) {
+      fake.tick(2_500);
+      renders = await Promise.all(renders.map((r, n) => svc.getRender(r.id, people[n]!.secret)));
+    }
+    expect(renders.every((r) => r.status === "success")).toBe(true);
+    expect(fake.limited).toBe(0);
+    expect(fake.jobs).toHaveLength(30);
+    expect(fake.credits).toBe(70);
+  });
+
+  it("holds back the credit reserve", async () => {
+    const { fake, svc, join } = setup({ creditReserve: 2 });
+    fake.credits = 2;
+    const { token } = await party(svc), me = await join(token);
+    const r = await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" });
+    expect(r.status).toBe("failed");
+    expect(fake.jobs).toHaveLength(0);
+  });
+});
+
+describe("people who close the page", () => {
+  it("stops counting their try-ons after a while, so the next person can start", async () => {
+    const { fake, svc, join } = setup({ creditReserve: 2 });
+    fake.credits = 20;
+    for (let i = 0; i < 9; i++) {
+      const { token } = await party(svc), gone = await join(token, i);
+      expect((await svc.startRender(gone.id, gone.secret, { garmentId: "sena-midi" })).status).toBe("rendering");
+    }
+    fake.tick(24 * 3_600_000);
+    expect(fake.credits).toBe(11);
+    const { token } = await party(svc), me = await join(token, 99);
+    expect((await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" })).status).toBe("rendering");
+  });
+
+  it("gives their turn away, and gives it back when they return", async () => {
+    const { fake, svc, join, settle } = setup();
+    const { token } = await party(svc);
+    fake.nextStartErrors = [{ status: 429, code: "RATE_LIMITED" }];
+    const gone = await join(token, 1), waiting = await svc.startRender(gone.id, gone.secret, { garmentId: "sena-midi" });
+    expect(waiting.status).toBe("queued");
+    fake.tick(5 * 60_000);
+    const me = await join(token, 2);
+    expect((await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" })).status).toBe("rendering");
+    expect(fake.jobs).toHaveLength(1);
+    expect((await settle(await svc.getRender(waiting.id, gone.secret), gone.secret)).status).toBe("success");
+    expect(fake.jobs).toHaveLength(2);
+  });
+});
+
+describe("limits on one link", () => {
+  it("can't be reset by leaving and joining again", async () => {
+    const { fake, svc, join } = setup();
+    const { token } = await party(svc);
+    let refused = 0;
+    for (let i = 0; i < 30; i++) {
+      const me = await join(token, i);
+      await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }).catch((e: { code: string }) => { expect(e.code).toBe("RATE_LIMITED"); refused++; });
+      await svc.remove(me.id, me.secret);
+      fake.tick(10_000);
+    }
+    expect(fake.jobs).toHaveLength(PARTY_LIMITS.tryons);
+    expect(refused).toBe(30 - PARTY_LIMITS.tryons);
+  });
+
+  it("doesn't count a try-on that failed", async () => {
+    const { fake, svc, join, settle } = setup();
+    const { token } = await party(svc);
+    for (let i = 0; i < PARTY_LIMITS.tryons + 2; i++) {
+      fake.failNext = 1;
+      const me = await join(token, i);
+      expect((await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret)).status).toBe("failed");
+      await svc.remove(me.id, me.secret);
+    }
+  });
+
+  it("closes a full party and slows down one address", async () => {
+    const { fake, svc } = setup();
+    const { token } = await party(svc);
+    for (let i = 0; i < PARTY_LIMITS.people; i++) await svc.join(token, person());
+    await expect(svc.join(token, person())).rejects.toMatchObject({ code: "PARTY_FULL" });
+
+    for (let i = 0; i < VISITOR_LIMITS.parties; i++) await svc.allow("parties", "203.0.113.7");
+    await expect(svc.allow("parties", "203.0.113.7")).rejects.toMatchObject({ code: "RATE_LIMITED" });
+    await svc.allow("parties", "203.0.113.8");
+    fake.tick(61 * 60_000);
+    await svc.allow("parties", "203.0.113.7");
+  });
+});
+
+describe("render, check, fix, render again", () => {
+  const asApi = (svc: FittingService, secret: string) => ({
+    startRender: (id: string, i: { garmentId: string; parentRenderId?: string }) => svc.startRender(id, secret, i),
+    getRender: (id: string) => svc.getRender(id, secret),
+    saveCheck: (id: string, m: Measurement) => svc.saveCheck(id, secret, m),
+  }) as unknown as CoverlineApi;
+  const read = async (r: Render): Promise<Measurement> => {
+    const d = garment(r.garmentId).covers, l = r.layerId ? garment(r.layerId).covers.arm : 0;
+    return { arm: Math.max(d.arm, l), leg: d.leg, neck: d.neck, hairVisible: false };
+  };
+
+  async function fit(garmentId: string, line: CoverageLine) {
+    const t = setup();
+    const { token } = await party(t.svc, garmentId);
+    const { member, secret } = await t.svc.join(token, person({ line }));
+    await t.svc.uploadPhoto(member.id, secret, photo());
+    t.fake.renderMs = 0;
+    const clock = setInterval(() => t.fake.tick(3_000), 1);
+    try {
+      return { ...t, token, secret, steps: await runFitting({ api: asApi(t.svc, secret), member, garmentId, measure: read, onEvent: () => {}, pollMs: 1 }) };
+    } finally { clearInterval(clock); }
+  }
+
+  it("swaps to the longer cut and ends covered, for two credits", async () => {
+    const { fake, steps } = await fit("sena-midi", LINE);
+    expect(steps.map((s) => s.next.action)).toEqual(["swap", "done"]);
+    expect(fake.credits).toBe(98);
+  });
+
+  it("puts a layer on top of the last result, not on the original photo", async () => {
+    const { fake, steps } = await fit("livia-column", { arm: 1, leg: 0.9, neck: 0.4, hair: false });
+    expect(steps.map((s) => s.next.action)).toEqual(["layer", "done"]);
+    expect(fake.jobs[1]!.body.personImageUrl).toBe("https://api.clothsyai.fabricvton.com/i/job-1");
+    expect(fake.jobs[1]!.body.personImageId).toBeUndefined();
+    expect(steps[1]!.render).toMatchObject({ garmentId: "livia-column", layerId: "nila-jacket" });
+  });
+});
+
+describe("privacy", () => {
+  it("needs consent before anything is stored", async () => {
+    const { svc } = setup();
+    const { token } = await party(svc);
+    await expect(svc.join(token, person({ consent: false }))).rejects.toMatchObject({ code: "CONSENT_REQUIRED" });
+    expect((await svc.getParty(token)).members).toHaveLength(0);
+  });
+
+  it("shows the group only the answer until the owner shares", async () => {
+    const { svc, join, settle } = setup();
+    const { token } = await party(svc), me = await join(token);
+    const r = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret);
+    await svc.saveCheck(r.id, me.secret, { ...ALL, arm: 0.3 });
+
+    const hidden = (await svc.getParty(token)).members[0]!;
+    expect(hidden).toMatchObject({ line: null, steps: [{ overall: "short", verdicts: null, imageUrl: null }] });
+    expect(JSON.stringify(hidden)).not.toContain(r.id);
+    await expect(svc.getImage(r.id, { token })).rejects.toMatchObject({ code: "NOT_FOUND" });
+
+    await svc.setSharing(me.id, me.secret, true);
+    expect((await svc.getParty(token)).members[0]).toMatchObject({ line: LINE, steps: [{ verdicts: { arm: "short" } }] });
+    expect((await svc.getImage(r.id, { token })).bytes).toEqual(RESULT_BYTES);
+  });
+
+  it("keeps people out of each other's fittings", async () => {
+    const { svc, join } = setup();
+    const { token } = await party(svc), a = await join(token, 1), b = await join(token, 2);
+    const r = await svc.startRender(a.id, a.secret, { garmentId: "sena-midi" });
+    await expect(svc.getRender(r.id, b.secret)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(svc.saveCheck(r.id, b.secret, ALL)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(svc.remove(a.id, b.secret)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("deletes everything and stops trusting an old photo", async () => {
+    const { fake, svc, join, settle } = setup();
+    const { token } = await party(svc), a = await join(token, 1), b = await join(token, 2);
+    const r = await settle(await svc.startRender(a.id, a.secret, { garmentId: "sena-midi" }), a.secret);
+    await svc.remove(a.id, a.secret);
+    await expect(svc.getImage(r.id, { secret: a.secret })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect((await svc.getParty(token)).members.map((m) => m.id)).toEqual([b.id]);
+    fake.tick(25 * 3_600_000);
+    await expect(svc.startRender(b.id, b.secret, { garmentId: "sena-midi" })).rejects.toMatchObject({ code: "PHOTO_EXPIRED" });
+  });
+
+  it("keeps nothing when someone deletes their data while Clothsy is still answering", async () => {
+    const { fake, store, svc, join } = setup();
+    const { token } = await party(svc), me = await join(token);
+    const r = await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" });
+    fake.tick(30_000);
+    fake.beforeResult = () => svc.remove(me.id, me.secret);
+    await svc.getRender(r.id, me.secret);
+    expect(await store.member(me.id)).toBeNull();
+    expect(await store.render(r.id)).toBeNull();
+    expect(await store.image(r.id)).toBeNull();
+  });
+
+  it("doesn't bring someone back when their photo finishes uploading after they left", async () => {
+    const { fake, store, svc } = setup();
+    const { token } = await party(svc), { member, secret } = await svc.join(token, person());
+    fake.beforeUpload = () => svc.remove(member.id, secret);
+    await svc.uploadPhoto(member.id, secret, photo());
+    expect(await store.member(member.id)).toBeNull();
+  });
+
+  it("forgets a party after 14 days", async () => {
+    const { fake, store, svc, join, settle } = setup();
+    const { token } = await party(svc), me = await join(token);
+    const r = await settle(await svc.startRender(me.id, me.secret, { garmentId: "sena-midi" }), me.secret);
+    fake.tick(15 * 24 * 3_600_000);
+    await expect(svc.getParty(token)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await party(svc);
+    expect(await store.member(me.id)).toBeNull();
+    expect(await store.image(r.id)).toBeNull();
+  });
+});
