@@ -47,7 +47,7 @@ We tested the idea on the two real try-ons above. What the check read from the f
 
 ## How it works
 
-<img src="docs/images/phones.jpg" alt="Three phone screens. 'Where's your line?' with three lines to drag on a photo. 'Trying Sena Sleeve', where a real try-on shows bare arms striped red. 'Everyone is covered' with the whole group." width="100%">
+<img src="docs/images/phones.jpg" alt="Three phone screens. 'How covered do you want to be?' with three lines to drag on a photo. 'Trying Sena Sleeve', where a real try-on shows bare arms striped red. 'Everyone is covered' with the whole group." width="100%">
 
 ```mermaid
 flowchart LR
