@@ -17,6 +17,9 @@ __pycache__/
 # Blender working files: rebuilt by npm run studio
 /studio
 
+# Local try-on test photos
+/public/lab-tmp
+
 # Internal notes and local evidence: only the main README is published
 *.md
 !/README.md
