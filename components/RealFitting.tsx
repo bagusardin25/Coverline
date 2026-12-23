@@ -33,7 +33,7 @@ export function RealFitting() {
     <section ref={box} aria-labelledby="real" className="relative z-10 bg-paper px-5 py-[16vh] sm:px-8 lg:px-12">
       <div className="mx-auto grid max-w-[1320px] items-center gap-x-[7vw] gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="lg:col-start-2 lg:row-start-1 lg:self-end">
-          <Reveal><h2 id="real" className="max-w-[9em] text-[clamp(2.6rem,5.2vw,5rem)]">Now on a real photo</h2></Reveal>
+          <Reveal><h2 id="real" className="max-w-[9em] scroll-mt-32 text-[clamp(2.6rem,5.2vw,5rem)]">Now on a real photo</h2></Reveal>
           <Reveal delay={120}><p className="mt-6 max-w-[42ch] text-lg text-ink-soft">These are real try-ons from Clothsy AI. Drag a line to see what counts as showing, or slide under the photo to see how she looked before.</p></Reveal>
         </div>
         <div className="mx-auto w-full max-w-[min(100%,56vh)] lg:col-start-1 lg:row-span-2 lg:row-start-1">
