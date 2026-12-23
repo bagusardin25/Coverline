@@ -7,19 +7,42 @@
 Pick one outfit for the whole group. Each person sets how much it should cover them.<br>
 Coverline puts it on everyone with Clothsy AI, checks the result, and fixes what falls short.
 
-**[Open the live site](https://coverline-one.vercel.app)** · **[See a group get sorted](https://coverline-one.vercel.app/p/demo)** · [What happens to a photo](https://coverline-one.vercel.app/privacy)
+<a href="https://youtu.be/19usSubDkZo"><img src="docs/images/video.jpg" alt="Watch the Coverline film, 1 minute 48. A woman in a short-sleeved aubergine dress. Red stripes mark the skin that shows past her line, and a blue cord runs across the picture." width="100%"></a>
 
-<a href="https://coverline-one.vercel.app"><img src="docs/images/hero.jpg" alt="The Coverline home page: four women in the same aubergine dress, each with a blue line at her own height" width="100%"></a>
+**[Watch the film](https://youtu.be/19usSubDkZo)** &nbsp;·&nbsp; **[Open the live site](https://coverline-one.vercel.app)** &nbsp;·&nbsp; **[Try the demo party](https://coverline-one.vercel.app/p/demo)** &nbsp;·&nbsp; [Devpost](https://devpost.com/software/coverline)
 
 </div>
 
 ## The problem
 
-A wedding party picks one dress from one photo of one model. Then the replies start: "my arms will show", "that's above my ankle". People dress by different rules, and the person organising it finds out last.
+A wedding party picks one dress from one photo of one model. Then the messages start: "my arms will show", "that's above my ankle". People dress by different rules, and the person organising it finds out last.
 
 Try-on tools answer "how does it look on me?" Coverline answers "does it work for all of us?"
 
 Made for HackTheFashion Global'26, in the **Fashion for Everyone** track.
+
+## See it on a photo
+
+<img src="docs/images/try-on.jpg" alt="Three pictures. A woman in a headscarf, grey top and trousers. The same woman in a short-sleeved aubergine dress: cords mark her lines at the wrists and ankles, and her bare arms, shins and the gap under her headscarf are striped red. The same woman in the long version of that dress, covered to the wrist, ankle and headscarf, with green cords." width="100%">
+
+These are two real Clothsy AI try-ons of the same photo. On the live site, the first dress fell short of her lines and the app picked the longer cut by itself. That one took 18 seconds. Her face and headscarf stay the same, and no hair appears.
+
+The cords are her lines. Red stripes mark skin that shows past them, exactly where the check found it. **[Drag them yourself](https://coverline-one.vercel.app/#real)** on the home page: no code and no photo needed.
+
+The check also reads the small gap between the neckline and the headscarf. For someone whose line is higher, that counts as showing. The headscarf covers the rest, so the app looks for a cut that reaches it. The woman is AI-generated and doesn't exist.
+
+## What we've measured
+
+<table align="center">
+<tr>
+<td align="center" width="25%"><h3>21 seconds</h3>median for a try-on<br><sub>6 timed, the slowest took 43</sub></td>
+<td align="center" width="25%"><h3>9 finished</h3>real Clothsy AI try-ons<br><sub>and 1 that failed</sub></td>
+<td align="center" width="25%"><h3>2 of 2</h3>predicted fixes that worked<br><sub>a guess before, a try-on after</sub></td>
+<td align="center" width="25%"><h3>119 passing</h3>automated tests<br><sub><code>npm test</code></sub></td>
+</tr>
+</table>
+
+Counted on 24 December 2026. That's a small test, and there's no accuracy figure from real people yet. The [Proof page](https://coverline-one.vercel.app/proof) counts live and says how many try-ons each figure is based on.
 
 ## Watch a group get sorted
 
@@ -28,16 +51,6 @@ Made for HackTheFashion Global'26, in the **Fashion for Everyone** track.
 Two people are fine as they are. Aisyah gets the long version and Priya the long sleeves, in the same fabric, so the group still matches. Hannah keeps her preview private: the group sees that it works for her, and a curtain instead of a picture.
 
 The figures in this demo are 3D drawings, so anyone can try it without a photo.
-
-## On a real photo
-
-<img src="docs/images/try-on.jpg" alt="Three pictures. A woman in a headscarf, grey top and trousers. The same woman in a short-sleeved aubergine dress: cords mark her lines at the wrists and ankles, and her bare arms, shins and the gap under her headscarf are striped red. The same woman in the long version of that dress, covered to the wrist, ankle and headscarf, with green cords." width="100%">
-
-These are two real Clothsy AI try-ons of the same photo. On the live site, the first dress fell short of her lines and the app picked the longer cut by itself. That one took 18 seconds. Her face and headscarf stay the same, and no hair appears.
-
-The cords are the lines. Red stripes mark skin that shows past them, exactly where the check found it. **[Drag them yourself](https://coverline-one.vercel.app/#real)** on the home page: no code and no photo needed.
-
-The check also reads the small gap between the neckline and the headscarf. For someone whose line is higher, that counts as showing. The headscarf covers the rest, so the app looks for a cut that reaches it. The woman is AI-generated and doesn't exist.
 
 ## One try-on, the whole store
 
@@ -51,6 +64,13 @@ We tested the idea on real try-ons of the woman above. What the check read from 
 
 <img src="docs/images/phones.jpg" alt="Three phone screens. 'How covered do you want to be?' with three lines to drag on a photo. 'Trying Sena Sleeve', where a real try-on shows bare arms striped red. 'Everyone is covered' with the whole group." width="100%">
 
+1. **One link for the group.** Everyone joins from their own phone, with their own photo or a model we made up.
+2. **Your line.** Drag it on the photo: arms, legs and neck. You can also ask for your hair to stay covered.
+3. **Try-on, then check.** The first try-on starts while you set your lines, so it's often ready when you are. A body model in the browser finds where skin starts on each limb and compares that with your line.
+4. **Fix and check again.** The next try-on comes from what the last one showed.
+5. **Other fabrics.** The same readings rank the rest of the store for the whole group.
+6. **One order.** The group ends with one list of who gets which cut, in which size.
+
 ```mermaid
 flowchart LR
   A["Photo + your line"] --> B["Clothsy AI try-on"]
@@ -60,13 +80,6 @@ flowchart LR
   E -- "two fixes at most" --> B
   C -- "can't read it" --> F["Says so.<br>Never guesses"]
 ```
-
-1. **One link for the group.** Everyone joins from their own phone, with their own photo or a model we made up.
-2. **Your line.** Drag it on your own photo: arms, legs and neck. You can also ask for your hair to stay covered.
-3. **Try-on, then check.** The first try-on starts as soon as you agree to use your photo, so it's often ready by the time your lines are set. A body model running in the browser finds where skin starts on each limb and compares that with your line.
-4. **Fix and check again.** The next try-on comes from what the last one showed.
-5. **Other fabrics.** The same readings rank the rest of the store for the whole group.
-6. **One order.** The group ends with one list of who gets which cut, in which size.
 
 ## Built with Clothsy AI
 
@@ -85,12 +98,14 @@ A whole group shares one account and its limits, so there's a queue: first come,
 
 ## Try it in two minutes
 
+<a href="https://coverline-one.vercel.app"><img src="docs/images/hero.jpg" alt="The Coverline home page: four women in the same aubergine dress, each with a blue line at her own height" width="100%"></a>
+
 1. Open the [demo party](https://coverline-one.vercel.app/p/demo) and press **Apply the fixes**. No sign-up, no photo.
 2. "2 of 4 covered" becomes "Everyone is covered", and one order list appears.
 3. Below it, switch the whole group to another fabric.
 4. On the home page, go to [**Now on a real photo**](https://coverline-one.vercel.app/#real). Drag a line on a real Clothsy AI try-on, and slide between before and after.
 
-**Real try-ons** need a code, so strangers can't use up the credits. Judges get one with the submission. People you invite don't need it, and you can borrow a model instead of using your own photo.
+**Real try-ons** need a code, so strangers can't use up the credits. Judges can get one from us with a Devpost message. People you invite don't need it, and you can borrow a model instead of using your own photo.
 
 ## Private by default
 
@@ -106,9 +121,9 @@ A whole group shares one account and its limits, so there's a queue: first come,
 | Part | Status |
 |---|---|
 | Clothsy AI try-ons | Live, for parties started with a code. Labelled "AI-generated try-on" |
-| Coverage check on a photo (MediaPipe, in the browser) | Live. After a fitting with their own photo, we ask the person whether it got it right, and show the count on the [Proof page](https://coverline-one.vercel.app/proof) |
+| Coverage check on a photo (MediaPipe, in the browser) | Live. After a fitting with their own photo, we ask the person whether it got it right. Nobody has answered yet |
 | Fix planner, queue, credit guard | Live and tested |
-| Guesses about dresses nobody has tried on | Live. Checked against one real try-on so far |
+| Guesses about dresses nobody has tried on | Live. Right on the 2 real try-ons we could check so far |
 | Shared storage (Supabase Postgres) | Live and tested |
 | Demo party, and parties without a code | Simulated with 3D figures. Labelled "Simulated preview" |
 | The store, its prices and the demo guests | Fictional |
@@ -155,7 +170,12 @@ For real try-ons, copy `.env.example` to `.env`, add your Clothsy key and run `n
 
 New project, started 22 December 2026, built with an AI coding agent.
 
+- **Film:** the narration is an AI voice (Kokoro), and the music was made for it. The people in it are AI-generated.
 - **Images:** the model and garment photos in `public/models` and `public/garments` are AI-generated in Canva. They show no real people and no products on sale.
 - **3D:** the film and figures are made in Blender by the scripts in `scripts/blender`. The body starts from Blender Studio's [Human Base Meshes](https://www.blender.org/download/demo-files/) v1.4.1 (CC0).
 - **Software:** `clothsy-ai`, Next.js, React, Tailwind CSS, zod, three.js and Lenis (MIT), postgres (Unlicense), lucide-react (ISC), MediaPipe Tasks Vision (Apache-2.0).
 - **Fonts:** Bodoni Moda and Hanken Grotesk (SIL Open Font License).
+
+## License
+
+[MIT](LICENSE)
