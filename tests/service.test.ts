@@ -426,7 +426,10 @@ describe("what we measure", () => {
     await settle(await svc.startRender(a.id, a.secret, { garmentId: "sena-midi" }), a.secret);
     store.notes = async () => [];
     const seen: string[] = []; store.addNote = async (n) => { seen.push(n.id); };
-    expect((await settle(await svc.startRender(b.id, b.secret, { garmentId: "sena-midi" }), b.secret)).status).toBe("success");
+    // On a real connection the first look comes a while after we asked.
+    const again = await svc.startRender(b.id, b.secret, { garmentId: "sena-midi" });
+    fake.tick(8_000);
+    expect(await svc.getRender(again.id, b.secret)).toMatchObject({ status: "success", latencyMs: null });
     expect(fake.jobs).toHaveLength(1);
     expect(seen).toEqual([]);
   });

@@ -27,6 +27,8 @@ const POLL_EVERY = 2_500;
 const GIVE_UP_AFTER = 40 * MINUTE;
 /** We only trust a time when someone saw the try-on unfinished this shortly before it was done. */
 const WATCHED = 6_000;
+/** Finished at our very first look, this soon after asking, means Clothsy already had it. On the live site that look comes 6 to 8 seconds in. A new one is still running then. */
+const AT_ONCE = 12_000;
 const MAX_START_ATTEMPTS = 4;
 /** Someone who closed the page gives up their turn until they come back. Hidden tabs still ask about once a minute. */
 const AWAY_AFTER = 2 * MINUTE;
@@ -308,7 +310,7 @@ export class FittingService {
         const ms = r.polledAt > r.startedAt! && this.now() - r.polledAt <= WATCHED ? this.now() - r.startedAt! : null;
         await store.putImage(r.id, await this.download(t.resultUrl));
         // Done at the first look, seconds after we asked: Clothsy made it earlier, so it has been counted already.
-        if (r.polledAt > r.startedAt! || this.now() - r.startedAt! > WATCHED) await store.addNote({ id: `r-${sha(r.clothsyId!)}`, kind: "render", at: this.now(), data: { ok: true, ms } });
+        if (r.polledAt > r.startedAt! || this.now() - r.startedAt! > AT_ONCE) await store.addNote({ id: `r-${sha(r.clothsyId!)}`, kind: "render", at: this.now(), data: { ok: true, ms } });
         return this.finish({ ...r, resultUrl: t.resultUrl, ms }, "success", null);
       }
     } catch (e) {
