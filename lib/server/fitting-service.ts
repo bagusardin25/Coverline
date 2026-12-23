@@ -207,7 +207,7 @@ export class FittingService {
     });
     const next = planNext({ catalog, garmentId: r.garmentId, layerId: r.layerId, line: member.line, verdicts, fixes: r.step, worn });
     await store.putCheck({ renderId, memberId: member.id, step: r.step, verdicts, next, reading: m });
-    await store.putNote({ id: `a-${sha(renderId)}`, kind: "answer", at: this.now(), data: { overall: overall(verdicts), guess, step: r.step, end: next.action === "done" || next.action === "stop", right: null } });
+    await store.putNote({ id: `a-${sha(renderId)}`, kind: "answer", at: this.now(), data: { overall: overall(verdicts), guess, step: r.step, end: next.action === "done" || next.action === "stop", right: null, own: member.consentAt !== null } });
     return { verdicts, next };
   }
 
@@ -215,7 +215,8 @@ export class FittingService {
   async rate(renderId: string, secret: string, right: boolean) {
     const r = await this.d.store.render(renderId);
     if (!r) throw new ApiError("NOT_FOUND", "This preview has been deleted.");
-    await this.owner(r.memberId, secret);
+    const m = await this.owner(r.memberId, secret);
+    if (m.consentAt === null) throw new ApiError("BAD_REQUEST", "Only the person in the picture can say that.");
     await this.d.store.rateNote(`a-${sha(renderId)}`, right);
   }
 
