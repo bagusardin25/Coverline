@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { dragLimb, drawLine, LIMBS, skinPast, valueAt, type BodyMap } from "@/lib/body-map";
-import { RANGE_MIN, stopName } from "@/lib/parts";
+import { PART_NAME, RANGE_MIN, stopName } from "@/lib/parts";
 import type { CoverageLine, LimbPart, Verdict, Verdicts } from "@/lib/types";
 import { KnobFace } from "./Knob";
 import { GeneratedTag } from "./ui";
@@ -64,6 +64,7 @@ export function TryOnPhoto({ before = null, beforeName = "Your photo", src, alt,
           return knob ? (
             <span key={p} aria-hidden title={`Drag: ${stopName(p, line[p])}`} {...pull(p)} className="absolute -ml-[22px] -mt-[22px] grid size-11 cursor-ns-resize touch-none place-items-center" style={{ left: `${(knob.x / map.w) * 100}%`, top: `${(knob.y / map.h) * 100}%` }}>
               <KnobFace colour={verdicts ? COLOUR[verdicts[p]] : "var(--color-chalk)"} />
+              <span className="pointer-events-none absolute left-[38px] top-1/2 -translate-y-1/2 rounded-[2px] bg-white/90 px-1.5 text-[0.8125rem] font-semibold leading-5">{PART_NAME[p]}</span>
             </span>
           ) : null;
         }) : null}

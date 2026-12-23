@@ -8,10 +8,9 @@ import { ACCESS_CODE_KEY } from "@/lib/http-api";
 import { money } from "@/lib/parts";
 import type { Garment } from "@/lib/types";
 import { STORE_NAME } from "@/mocks/catalog";
-import { Cast } from "./Cast";
 import { cut } from "./Collection";
 import { Reveal } from "./Reveal";
-import { CopyButton } from "./ui";
+import { CopyButton, DressPicture } from "./ui";
 
 export function NewParty() {
   const [dresses, setDresses] = useState<Garment[] | null>(null);
@@ -64,7 +63,7 @@ export function NewParty() {
           </div>
           <p className="mt-6 max-w-[56ch] text-ink-soft">{live ? "Everyone who joins gets real try-ons from Clothsy AI. They don't need the code." : "This party uses simulated previews and stays in your browser, so the link only works on this device."}</p>
         </div>
-        <div className="film-open overflow-clip bg-stage"><Cast id={chosen.id} alt={chosen.title} eager sizes="(min-width: 768px) 45vw, 100vw" className="aspect-[3/4] size-full object-cover" /></div>
+        <div className="film-open overflow-clip bg-stage"><DressPicture garment={chosen} live={live} alt={chosen.title} eager sizes="(min-width: 768px) 45vw, 100vw" className="aspect-[3/4] size-full" /></div>
       </div>
     );
   }
@@ -92,7 +91,7 @@ export function NewParty() {
                 <label className="group flex flex-col focus-within:outline-3 focus-within:outline-offset-4 focus-within:outline-chalk">
                   <input type="radio" name="dress" className="sr-only" checked={on} onChange={() => setChosen(g)} />
                   <span className="relative block aspect-[3/4] overflow-clip bg-stage">
-                    <Cast id={g.id} eager={i < 4} sizes="(min-width: 1024px) 25vw, 50vw" className={`size-full object-cover transition-transform duration-[1400ms] ease-[var(--ease-luxe)] ${on ? "scale-[1.045]" : "group-hover:scale-[1.045]"}`} />
+                    <DressPicture garment={g} live={live} eager={i < 4} sizes="(min-width: 1024px) 25vw, 50vw" className={`size-full transition-transform duration-[1400ms] ease-[var(--ease-luxe)] ${on ? "scale-[1.045]" : "group-hover:scale-[1.045]"}`} />
                     <span aria-hidden className={`absolute inset-0 border border-ink transition-[opacity,inset] duration-500 ease-[var(--ease-luxe)] ${on ? "inset-3 opacity-100" : "opacity-0"}`} />
                     <span aria-hidden className={`absolute bottom-3 left-3 bg-ink px-3 py-1.5 text-[0.95rem] font-medium text-white transition-[clip-path] duration-500 ease-[var(--ease-draw)] ${on ? "[clip-path:inset(0)]" : "[clip-path:inset(0_100%_0_0)]"}`}>Your pick</span>
                   </span>
